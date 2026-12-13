@@ -1,0 +1,122 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using MiniMes.Contracts;
+using MiniMes.Core.Items;
+using MiniMes.Core.Routes;
+using MiniMes.Core.Services;
+
+namespace MiniMes.ApiClient;
+
+/// <summary>서버가 거절했거나 서버와 통신할 수 없다. Message 는 화면에 그대로 보여 준다.</summary>
+public sealed class ApiException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>Mini-MES Web API 호출. WPF 와 Blazor 가 함께 사용한다.</summary>
+public class MesApiClient(HttpClient http, ApiSession? session = null)
+{
+    private const string LoginUrl = "api/login";
+
+    public ApiSession Session { get; } = session ?? new ApiSession();
+
+    // 로그인
+    public async Task<LoginResponse> LoginAsync(string userId, string password)
+    {
+        var login = await PostAsync<LoginResponse>(LoginUrl, new LoginRequest(userId, password));
+        Session.SignIn(login);
+        return login;
+    }
+
+    // 기준정보
+    public Task<IReadOnlyList<Item>> GetItemsAsync() => GetAsync<IReadOnlyList<Item>>("api/items");
+    public Task<IReadOnlyList<Item>> GetProducibleItemsAsync() => GetAsync<IReadOnlyList<Item>>("api/items/producible");
+    public Task<Item> RegisterItemAsync(string code, string name, ItemType type, string? spec, string unit, string? routeCode) =>
+        PostAsync<Item>("api/items", new RegisterItemRequest(code, name, type, spec, unit, routeCode));
+    public Task<IReadOnlyList<string>> GetRouteCodesAsync() => GetAsync<IReadOnlyList<string>>("api/routes");
+    public Task<IReadOnlyList<RouteStep>> GetStepsAsync(string routeCode) =>
+        GetAsync<IReadOnlyList<RouteStep>>($"api/routes/steps?routeCode={Uri.EscapeDataString(routeCode)}");
+    public Task<RouteStep> RegisterStepAsync(
+        string routeCode, int opSeq, string opCode, string opName, string? equipment, bool isInspection, double stdSeconds) =>
+        PostAsync<RouteStep>("api/routes/steps",
+            new RegisterStepRequest(routeCode, opSeq, opCode, opName, equipment, isInspection, stdSeconds));
+
+    // 작업지시
+    public Task<IReadOnlyList<WorkOrderDto>> GetOrdersAsync() => GetAsync<IReadOnlyList<WorkOrderDto>>("api/orders");
+    public Task<IReadOnlyList<WorkOrderDto>> GetOpenOrdersAsync() => GetAsync<IReadOnlyList<WorkOrderDto>>("api/orders/open");
+    public Task<WorkOrderDto> CreateOrderAsync(string itemCode, int goalQty) =>
+        PostAsync<WorkOrderDto>("api/orders", new CreateOrderRequest(itemCode, goalQty));
+    public Task<WorkOrderDto> ReleaseAsync(WorkOrderDto seen) => ChangeAsync(seen, "release");
+    public Task<WorkOrderDto> StartAsync(WorkOrderDto seen) => ChangeAsync(seen, "start");
+    public Task<WorkOrderDto> CompleteAsync(WorkOrderDto seen) => ChangeAsync(seen, "complete");
+    public Task<WorkOrderDto> CloseAsync(WorkOrderDto seen) => ChangeAsync(seen, "close");
+    public Task<WorkOrderDto> ReportAsync(WorkOrderDto seen, int good, int defect) =>
+        PostAsync<WorkOrderDto>($"api/orders/{Uri.EscapeDataString(seen.OrderNo)}/report",
+            new ReportRequest(seen.State, good, defect));
+
+    // Lot
+    public Task<IReadOnlyList<LotDto>> GetLotsAsync() => GetAsync<IReadOnlyList<LotDto>>("api/lots");
+    public Task<LotDto> CreateLotAsync(string orderNo, string lineCode, int qty) =>
+        PostAsync<LotDto>("api/lots", new CreateLotRequest(orderNo, lineCode, qty));
+    public Task<LotInfoDto> ScanAsync(string barcode) =>
+        GetAsync<LotInfoDto>($"api/lots/scan?barcode={Uri.EscapeDataString(barcode)}");
+    public Task<LotInfoDto> TrackInAsync(string lotId, string? equipment) =>
+        PostAsync<LotInfoDto>($"api/lots/{Uri.EscapeDataString(lotId)}/track-in", new TrackInRequest(equipment));
+    public Task<LotInfoDto> TrackOutAsync(string lotId, int defect) =>
+        PostAsync<LotInfoDto>($"api/lots/{Uri.EscapeDataString(lotId)}/track-out", new TrackOutRequest(defect));
+
+    // 대시보드
+    public Task<DashboardData> GetDashboardAsync(DateTime date) =>
+        GetAsync<DashboardData>($"api/dashboard?date={date:yyyy-MM-dd}");
+
+    private Task<WorkOrderDto> ChangeAsync(WorkOrderDto seen, string action) =>
+        PostAsync<WorkOrderDto>($"api/orders/{Uri.EscapeDataString(seen.OrderNo)}/{action}",
+            new ChangeOrderRequest(seen.State));
+
+    private Task<T> GetAsync<T>(string url) => SendAsync<T>(HttpMethod.Get, url, null);
+
+    private Task<T> PostAsync<T>(string url, object body) => SendAsync<T>(HttpMethod.Post, url, body);
+
+    private async Task<T> SendAsync<T>(HttpMethod method, string url, object? body)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(method, url);
+            if (body != null) request.Content = JsonContent.Create(body, body.GetType(), options: MesJson.Options);
+            if (Session.Token is { } token) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            using var response = await http.SendAsync(request);
+            if (response.IsSuccessStatusCode)
+                return await response.Content.ReadFromJsonAsync<T>(MesJson.Options)
+                       ?? throw new ApiException("서버 응답이 비어 있습니다.");
+
+            var detail = await ReadDetailAsync(response);
+            if (response.StatusCode == HttpStatusCode.Unauthorized && url != LoginUrl) Session.SignOut();
+            throw new ApiException(detail ?? response.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => "로그인이 필요합니다. 다시 로그인하세요.",
+                HttpStatusCode.Forbidden => "이 작업을 할 권한이 없습니다.",
+                _ => $"서버 오류 ({(int)response.StatusCode})",
+            });
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new ApiException("서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인하세요.", ex);
+        }
+        catch (TaskCanceledException ex)
+        {
+            throw new ApiException("서버 응답이 없습니다. 저장되었을 수 있으니 목록을 먼저 확인하세요.", ex);
+        }
+        catch (JsonException ex)
+        {
+            throw new ApiException("서버 응답을 해석할 수 없습니다.", ex);
+        }
+    }
+
+    private record Problem(string? Detail = null);
+
+    private static async Task<string?> ReadDetailAsync(HttpResponseMessage response)
+    {
+        if (response.Content.Headers.ContentType?.MediaType?.EndsWith("json") != true) return null;
+        return (await response.Content.ReadFromJsonAsync<Problem>(MesJson.Options))?.Detail;
+    }
+}

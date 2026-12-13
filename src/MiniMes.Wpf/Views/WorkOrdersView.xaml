@@ -1,0 +1,73 @@
+<v:PageView x:Class="MiniMes.Wpf.Views.WorkOrdersView"
+            xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:v="clr-namespace:MiniMes.Wpf.Views">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="270" />
+        </Grid.ColumnDefinitions>
+
+        <DockPanel Margin="0,0,24,0">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <TextBlock Text="상태" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <ComboBox ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}" DisplayMemberPath="Text"
+                          Width="140" HorizontalAlignment="Left" AutomationProperties.AutomationId="Filter" />
+            </DockPanel>
+
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" Style="{StaticResource Message}"
+                       MinHeight="22" AutomationProperties.AutomationId="Message" />
+
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,14,0,0">
+                <Button Content="확정" Command="{Binding ReleaseCommand}" Style="{StaticResource Action}"
+                        AutomationProperties.AutomationId="Release" />
+                <Button Content="작업 시작" Command="{Binding StartCommand}" Style="{StaticResource Action}"
+                        AutomationProperties.AutomationId="Start" />
+                <Button Content="완료" Command="{Binding CompleteCommand}" Style="{StaticResource Action}"
+                        AutomationProperties.AutomationId="Complete" />
+                <Button Content="마감" Command="{Binding CloseCommand}" Style="{StaticResource Action}"
+                        AutomationProperties.AutomationId="Close" />
+                <TextBlock Text="양품" VerticalAlignment="Center" Margin="16,0,6,0" />
+                <TextBox Text="{Binding GoodQty, UpdateSourceTrigger=PropertyChanged}" Width="64" MaxLength="7"
+                         VerticalContentAlignment="Center" AutomationProperties.AutomationId="GoodQty" />
+                <TextBlock Text="불량" VerticalAlignment="Center" Margin="12,0,6,0" />
+                <TextBox Text="{Binding DefectQty, UpdateSourceTrigger=PropertyChanged}" Width="64" MaxLength="7"
+                         VerticalContentAlignment="Center" AutomationProperties.AutomationId="DefectQty" />
+                <Button Content="실적 등록" Command="{Binding ReportCommand}" Style="{StaticResource Action}"
+                        Margin="10,0,0,0" AutomationProperties.AutomationId="Report" />
+            </StackPanel>
+
+            <DataGrid ItemsSource="{Binding Orders}" SelectedItem="{Binding Selected}"
+                      AutomationProperties.AutomationId="OrderGrid">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="지시 번호" Binding="{Binding OrderNo}" Width="*" />
+                    <DataGridTextColumn Header="품목" Binding="{Binding ItemCode}" Width="110" />
+                    <DataGridTextColumn Header="상태" Width="70"
+                                        Binding="{Binding State, Mode=OneWay, Converter={StaticResource StateText}}" />
+                    <DataGridTextColumn Header="목표" Binding="{Binding GoalQty}" Width="75" />
+                    <DataGridTextColumn Header="양품" Binding="{Binding GoodQty, Mode=OneWay}" Width="75" />
+                    <DataGridTextColumn Header="불량" Binding="{Binding DefectQty, Mode=OneWay}" Width="75" />
+                    <DataGridTextColumn Header="달성률" Width="80"
+                                        Binding="{Binding AchievementRate, Mode=OneWay, StringFormat=P0}" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+
+        <Border Grid.Column="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="1"
+                CornerRadius="8" Padding="20,16">
+            <StackPanel>
+                <TextBlock Text="작업지시 생성" FontSize="17" FontWeight="Bold" />
+                <TextBlock Text="품목 *" Style="{StaticResource Label}" />
+                <ComboBox ItemsSource="{Binding Items}" SelectedItem="{Binding TargetItem}"
+                          DisplayMemberPath="ItemName" AutomationProperties.AutomationId="Item" />
+                <TextBlock Text="목표 수량 *" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding GoalQty, UpdateSourceTrigger=PropertyChanged}" MaxLength="7"
+                         AutomationProperties.AutomationId="GoalQty" />
+                <Button Content="생성" Command="{Binding CreateCommand}" Style="{StaticResource Primary}"
+                        AutomationProperties.AutomationId="Create" />
+                <TextBlock Text="공정 루트가 있는 품목만 선택할 수 있습니다." Foreground="#94A3B8"
+                           FontSize="12" TextWrapping="Wrap" Margin="0,14,0,0" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</v:PageView>

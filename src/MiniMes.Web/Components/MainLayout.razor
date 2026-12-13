@@ -1,0 +1,32 @@
+@inherits LayoutComponentBase
+
+<div class="shell">
+    <nav>
+        <div class="brand">Mini-MES <small>Web</small></div>
+        <NavLink href="" Match="NavLinkMatch.All">작업지시</NavLink>
+        <NavLink href="lots">Lot 관리</NavLink>
+        <NavLink href="pop">POP</NavLink>
+        <NavLink href="dashboard">대시보드</NavLink>
+        <AuthorizeView>
+            <form class="user" method="post" action="logout">
+                <span id="user">@context.User.Identity?.Name (@(context.User.IsInRole("Manager") ? "관리자" : "작업자"))</span>
+                <button id="logout">로그아웃</button>
+            </form>
+        </AuthorizeView>
+    </nav>
+    <main>
+        <ErrorBoundary @ref="_boundary">
+            <ChildContent>@Body</ChildContent>
+            <ErrorContent>
+                <p class="message error">화면에 문제가 생겼습니다. 메뉴를 다시 선택하세요.</p>
+            </ErrorContent>
+        </ErrorBoundary>
+    </main>
+</div>
+
+@code {
+    private ErrorBoundary? _boundary;
+
+    // 다른 메뉴로 이동하면 오류 표시를 지운다
+    protected override void OnParametersSet() => _boundary?.Recover();
+}

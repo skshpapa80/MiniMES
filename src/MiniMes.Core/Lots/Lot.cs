@@ -1,0 +1,74 @@
+using MiniMes.Core.Common;
+
+namespace MiniMes.Core.Lots;
+
+public enum LotStatus
+{
+    Waiting,   // 공정 대기
+    Running,   // 공정 진행 (Track-in 됨)
+    Finished,  // 전 공정 완료
+}
+
+/// <summary>Lot 이력 (TB_LOT_HISTORY) — 공정 1회 투입/완료 기록</summary>
+public class LotHistory
+{
+    public long Id { get; init; }
+    public required string LotId { get; init; }
+    public required int OpSeq { get; init; }
+    public required string StepCode { get; init; }
+    public string? EquipmentCode { get; init; }
+    public required DateTime TrackInDt { get; init; }
+    public DateTime? TrackOutDt { get; set; }
+    public int GoodQty { get; set; }
+    public int DefectQty { get; set; }
+}
+
+/// <summary>생산 Lot — 작업지시에 따라 현장에 투입되는 단위</summary>
+public class Lot
+{
+    private readonly List<LotHistory> _histories = [];
+
+    public required string LotId { get; init; }      // PK (규칙 기반 코드)
+    public required string OrderNo { get; init; }
+    public required string ItemCode { get; init; }
+    public required int Qty { get; set; }
+    public LotStatus Status { get; private set; } = LotStatus.Waiting;
+    public int CurrentOpSeq { get; private set; }
+    public IReadOnlyList<LotHistory> Histories => _histories;
+
+    /// <summary>공정 투입</summary>
+    public LotHistory TrackIn(int opSeq, string stepCode, string? equipment, DateTime now)
+    {
+        if (Status != LotStatus.Waiting)
+            throw new DomainException($"Lot {LotId} 는 대기 상태가 아닙니다. (현재: {Status})");
+        if (opSeq <= CurrentOpSeq)
+            throw new DomainException($"이미 지난 공정입니다. (현재 {CurrentOpSeq}, 요청 {opSeq})");
+
+        var history = new LotHistory
+        {
+            LotId = LotId, OpSeq = opSeq, StepCode = stepCode,
+            EquipmentCode = equipment, TrackInDt = now,
+        };
+        _histories.Add(history);
+        CurrentOpSeq = opSeq;
+        Status = LotStatus.Running;
+        return history;
+    }
+
+    /// <summary>공정 완료 — 양품만 다음 공정으로 넘어간다.</summary>
+    public void TrackOut(int good, int defect, DateTime now, bool isLastStep)
+    {
+        if (Status != LotStatus.Running)
+            throw new DomainException($"Lot {LotId} 는 진행 중이 아닙니다.");
+        if (good + defect != Qty)
+            throw new DomainException($"양품+불량({good + defect})이 Lot 수량({Qty})과 다릅니다.");
+
+        var current = _histories[^1];
+        current.TrackOutDt = now;
+        current.GoodQty = good;
+        current.DefectQty = defect;
+
+        Qty = good;
+        Status = isLastStep || good == 0 ? LotStatus.Finished : LotStatus.Waiting;
+    }
+}

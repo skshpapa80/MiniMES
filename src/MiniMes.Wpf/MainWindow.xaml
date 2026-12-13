@@ -1,0 +1,57 @@
+<Window x:Class="MiniMes.Wpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Mini-MES" Width="1280" Height="760" MinWidth="960" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Malgun Gothic" FontSize="14" Background="#F8FAFC">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="190" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <DockPanel Background="#0F172A">
+            <TextBlock DockPanel.Dock="Top" Text="Mini-MES" Foreground="White"
+                       FontSize="22" FontWeight="Bold" Margin="20,22" />
+            <StackPanel DockPanel.Dock="Bottom" Margin="20,16"
+                        Visibility="{Binding IsLoggedIn, Converter={StaticResource Visible}}">
+                <TextBlock Text="{Binding UserText}" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,0,0,8"
+                           AutomationProperties.AutomationId="User" />
+                <Button Content="로그아웃" Command="{Binding LogoutCommand}" Style="{StaticResource Action}"
+                        Margin="0" AutomationProperties.AutomationId="Logout" />
+            </StackPanel>
+            <ListBox ItemsSource="{Binding Pages}"
+                     SelectedItem="{Binding CurrentPage}"
+                     DisplayMemberPath="Title"
+                     AutomationProperties.AutomationId="Menu"
+                     Visibility="{Binding IsLoggedIn, Converter={StaticResource Visible}}"
+                     Background="Transparent" BorderThickness="0" Foreground="#CBD5E1">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Bd" Padding="20,12" Background="Transparent">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#0284C7" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
+        </DockPanel>
+
+        <DockPanel Grid.Column="1" Margin="28,22">
+            <TextBlock DockPanel.Dock="Top" Text="{Binding CurrentPage.Title}"
+                       FontSize="24" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,16" />
+            <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
+        </DockPanel>
+    </Grid>
+</Window>

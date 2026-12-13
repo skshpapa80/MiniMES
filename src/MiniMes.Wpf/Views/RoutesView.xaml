@@ -1,0 +1,59 @@
+<v:PageView x:Class="MiniMes.Wpf.Views.RoutesView"
+            xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:v="clr-namespace:MiniMes.Wpf.Views">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="300" />
+        </Grid.ColumnDefinitions>
+
+        <DockPanel Margin="0,0,24,0">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <TextBlock Text="루트" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <ComboBox ItemsSource="{Binding RouteCodes}" SelectedItem="{Binding SelectedRoute}"
+                          AutomationProperties.AutomationId="SelectedRoute" />
+            </DockPanel>
+            <DataGrid ItemsSource="{Binding Steps}" AutomationProperties.AutomationId="StepGrid">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="순서" Binding="{Binding OpSeq}" Width="80" />
+                    <DataGridTextColumn Header="공정 코드" Binding="{Binding OpCode}" Width="130" />
+                    <DataGridTextColumn Header="공정명" Binding="{Binding OpName}" Width="*" />
+                    <DataGridTextColumn Header="설비" Binding="{Binding EquipmentCode}" Width="120" />
+                    <DataGridTextColumn Header="표준(초)" Binding="{Binding StdSeconds}" Width="90" />
+                    <DataGridCheckBoxColumn Header="검사" Binding="{Binding IsInspection}" Width="80" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+
+        <Border Grid.Column="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="1"
+                CornerRadius="8" Padding="20,16">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Text="공정 등록" FontSize="17" FontWeight="Bold" />
+                <TextBlock Text="루트 코드 *" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding RouteCode, UpdateSourceTrigger=PropertyChanged}" MaxLength="30"
+                         AutomationProperties.AutomationId="RouteCode" />
+                <TextBlock Text="공정 순서 *" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding OpSeq, UpdateSourceTrigger=PropertyChanged}" MaxLength="5"
+                         AutomationProperties.AutomationId="OpSeq" />
+                <TextBlock Text="공정 코드 *" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding OpCode}" MaxLength="20" AutomationProperties.AutomationId="OpCode" />
+                <TextBlock Text="공정명 *" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding OpName}" MaxLength="100" AutomationProperties.AutomationId="OpName" />
+                <TextBlock Text="설비 코드" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding Equipment}" MaxLength="30" AutomationProperties.AutomationId="Equipment" />
+                <TextBlock Text="표준 시간 (1개당 초)" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding StdSeconds, UpdateSourceTrigger=PropertyChanged}" MaxLength="7"
+                         AutomationProperties.AutomationId="StdSeconds" />
+                <CheckBox Content="검사 공정" IsChecked="{Binding IsInspection}" Margin="0,14,0,0"
+                          AutomationProperties.AutomationId="IsInspection" />
+                <Button Content="저장" Command="{Binding SaveCommand}" Style="{StaticResource Primary}"
+                        AutomationProperties.AutomationId="Save" />
+                <TextBlock Text="{Binding Message}" Style="{StaticResource Message}"
+                           AutomationProperties.AutomationId="Message" />
+            </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</v:PageView>

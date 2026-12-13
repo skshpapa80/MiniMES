@@ -1,0 +1,15 @@
+bin/
+obj/
+dist/
+.vs/
+*.user
+TestResults/
+
+# 데이터와 비밀 정보는 올리지 않는다
+*.db
+*.db-shm
+*.db-wal
+*.pfx
+*.pem
+*.key
+appsettings.*.local.json

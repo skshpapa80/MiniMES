@@ -1,0 +1,19 @@
+<UserControl x:Class="MiniMes.Wpf.Views.LoginView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="28,20"
+            Width="340" HorizontalAlignment="Left" VerticalAlignment="Top">
+        <StackPanel>
+            <TextBlock Text="아이디" Style="{StaticResource Label}" />
+            <TextBox x:Name="UserIdBox" Text="{Binding UserId, UpdateSourceTrigger=PropertyChanged}" MaxLength="30"
+                     AutomationProperties.AutomationId="UserId" />
+            <TextBlock Text="비밀번호" Style="{StaticResource Label}" />
+            <PasswordBox x:Name="PasswordInput" MaxLength="128" Padding="6,5"
+                         AutomationProperties.AutomationId="Password" />
+            <Button Content="로그인" IsDefault="True" Click="Login_Click" Style="{StaticResource Primary}"
+                    AutomationProperties.AutomationId="Login" />
+            <TextBlock Text="{Binding Message}" Style="{StaticResource Message}"
+                       AutomationProperties.AutomationId="Message" />
+        </StackPanel>
+    </Border>
+</UserControl>

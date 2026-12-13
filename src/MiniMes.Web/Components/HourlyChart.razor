@@ -1,0 +1,71 @@
+@using System.Globalization
+
+<svg class="chart" viewBox="0 0 @W @H" role="img" aria-label="시간대별 OEE 선 그래프" @onmouseleave="() => _hover = null">
+    @for (var v = 0; v <= 100; v += 25)
+    {
+        var y = Y(v / 100.0);
+        <g class="grid">
+            <line x1="@Left" y1="@N(y)" x2="@Right" y2="@N(y)" />
+            <text x="@(Left - 8)" y="@N(y + 4)" text-anchor="end">@(v)%</text>
+        </g>
+    }
+    <g class="target">
+        <line x1="@Left" y1="@N(Y(Target))" x2="@Right" y2="@N(Y(Target))" />
+        <text x="@(Right + 6)" y="@N(Y(Target) + 4)">목표 @Display.Percent(Target)</text>
+    </g>
+
+    @* 값이 없는 시간은 선을 끊는다 *@
+    @for (var i = 1; i < Points.Count; i++)
+    {
+        if (Points[i - 1].Result.Oee is { } a && Points[i].Result.Oee is { } b)
+        {
+            <line class="series" x1="@N(X(i - 1))" y1="@N(Y(a))" x2="@N(X(i))" y2="@N(Y(b))" />
+        }
+    }
+    @for (var i = 0; i < Points.Count; i++)
+    {
+        var index = i;
+        <g>
+            <text class="axis" x="@N(X(i))" y="@(Bottom + 20)" text-anchor="middle">@(Points[i].Hour)시</text>
+            @if (Points[i].Result.Oee is { } value)
+            {
+                <circle class="dot" cx="@N(X(i))" cy="@N(Y(value))" r="5" />
+            }
+            <rect class="hit" x="@N(X(i) - Slot / 2)" y="@Top" width="@N(Slot)" height="@(Bottom - Top)"
+                  @onmouseenter="() => _hover = index" />
+        </g>
+    }
+    @if (Last is { } last)
+    {
+        <g><text class="label" x="@N(X(last))" y="@N(Y(Points[last].Result.Oee!.Value) - 12)" text-anchor="middle">@Display.Percent(Points[last].Result.Oee)</text></g>
+    }
+</svg>
+<p class="muted tip">
+    @if (_hover is { } h && h < Points.Count)
+    {
+        var p = Points[h];
+        <span>@(p.Hour)시~@(p.Hour + 1)시 · OEE @Display.Percent(p.Result.Oee) = 가동률 @Display.Percent(p.Result.Availability) × 성능 @Display.Percent(p.Result.Performance) × 품질 @Display.Percent(p.Result.Quality)</span>
+    }
+    else
+    {
+        <span>그래프에 마우스를 올리거나 누르면 세부 값이 나타납니다.</span>
+    }
+</p>
+
+@code {
+    private const int W = 720, H = 320, Left = 58, Right = 622, Top = 18, Bottom = 280;
+    private int? _hover;
+
+    [Parameter, EditorRequired] public IReadOnlyList<HourlyOee> Points { get; set; } = [];
+    [Parameter] public double Target { get; set; }
+
+    private double Slot => (double)(Right - Left) / Math.Max(1, Points.Count);
+    private double X(int i) => Left + Slot * (i + 0.5);
+    private static double Y(double value) => Top + (Bottom - Top) * (1 - value);
+
+    private int? Last => Enumerable.Range(0, Points.Count).Reverse().Cast<int?>()
+        .FirstOrDefault(i => Points[i!.Value].Result.Oee != null);
+
+    // SVG 좌표는 나라 설정과 상관없이 항상 점(.)을 소수점으로 쓴다
+    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

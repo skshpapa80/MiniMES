@@ -1,0 +1,360 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using MiniMes.ApiClient;
+using MiniMes.Contracts;
+using MiniMes.Core.Abstractions;
+using MiniMes.Core.Items;
+using MiniMes.Core.Common;
+using MiniMes.Core.Services;
+using MiniMes.Core.Users;
+using MiniMes.Core.WorkOrders;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
+using MiniMes.Shared;
+
+namespace MiniMes.Api.Tests;
+
+/// <summary>실제 DB 파일을 쓰는 서버에 HTTP 로 요청한다.</summary>
+public sealed class ApiTests : IDisposable
+{
+    private readonly string _db = Path.Combine(Path.GetTempPath(), $"minimes-test-{Guid.NewGuid():N}.db");
+    private readonly WebApplicationFactory<Program> _factory;
+    private readonly HttpClient _http;
+    private readonly string _password = Guid.NewGuid().ToString();
+    private readonly MovableClock _clock = new();
+    private readonly MesApiClient _api;
+
+    public ApiTests()
+    {
+        _factory = Create();
+        _http = _factory.CreateClient();
+        _api = LoginAsync(_factory, _http).GetAwaiter().GetResult();
+    }
+
+    private WebApplicationFactory<Program> Create(Action<IServiceCollection>? services = null) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseSetting("ConnectionStrings:Mes", $"Data Source={_db}");
+            b.UseSetting(WebHostDefaults.EnvironmentKey, "Production");
+            b.ConfigureTestServices(s =>
+            {
+                s.AddDataProtection().UseEphemeralDataProtectionProvider();
+                s.AddSingleton<TimeProvider>(_clock);
+                services?.Invoke(s);
+            });
+        });
+
+    private async Task<MesApiClient> LoginAsync(WebApplicationFactory<Program> factory, HttpClient http, string id = "manager")
+    {
+        var run = factory.Services.GetRequiredService<ScopedRunner>();
+        foreach (var (userId, role) in new[] { ("manager", UserRole.Manager), ("worker", UserRole.Operator) })
+            try { await run.RunAsync<UserService, User>(s => s.AddAsync(userId, userId, role, _password)); }
+            catch (DomainException) { /* 이미 있음 */ }
+        var api = new MesApiClient(http);
+        await api.LoginAsync(id, _password);
+        http.DefaultRequestHeaders.Authorization = new("Bearer", api.Session.Token);
+        return api;
+    }
+
+    public void Dispose()
+    {
+        _factory.Dispose();
+        SqliteConnection.ClearAllPools();
+        foreach (var f in Directory.GetFiles(Path.GetDirectoryName(_db)!, Path.GetFileName(_db) + "*")) File.Delete(f);
+    }
+
+    private Task<HttpResponseMessage> PostRawAsync(string url, string json) =>
+        _http.PostAsync(url, new StringContent(json, Encoding.UTF8, "application/json"));
+
+    private static async Task<string> DetailAsync(HttpResponseMessage r) =>
+        (await r.Content.ReadFromJsonAsync<Problem>())!.Detail!;
+
+    private record Problem(string? Detail);
+
+    private sealed class MovableClock : TimeProvider
+    {
+        public TimeSpan Offset { get; set; }
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Offset;
+    }
+
+    private async Task<WorkOrderDto> StartedOrderAsync(int goal = 100)
+    {
+        var order = await _api.CreateOrderAsync("FG-100", goal);
+        return await _api.StartAsync(await _api.ReleaseAsync(order));
+    }
+
+    [Fact]
+    public async Task 작업지시부터_Lot_완료까지_HTTP로_진행한다()
+    {
+        var order = await StartedOrderAsync();
+        Assert.True(order is { State: WorkOrderState.InProgress, CanReport: true, CanRelease: false });
+
+        var lot = await _api.CreateLotAsync(order.OrderNo, "a", 50);
+        for (var i = 0; i < 3; i++)
+        {
+            await _api.TrackInAsync(lot.LotId, "EQ-1");
+            await _api.TrackOutAsync(lot.LotId, i == 1 ? 2 : 0);
+        }
+        var info = await _api.ScanAsync(lot.LotId.ToLowerInvariant());
+        Assert.Equal(3, info.Lot.Histories.Count);
+        Assert.All(info.Lot.Histories, x => Assert.NotNull(x.TrackOutDt));
+        Assert.Equal("센서 모듈", info.Product.ItemName);
+
+        order = (await _api.GetOrdersAsync()).Single();
+        Assert.Equal((48, 2), (order.GoodQty, order.DefectQty));
+        Assert.Equal(WorkOrderState.Closed, (await _api.CloseAsync(await _api.CompleteAsync(order))).State);
+    }
+
+    [Fact]
+    public async Task 규칙_위반은_400과_안내를_돌려준다()
+    {
+        var r = await PostRawAsync("/api/orders", """{"itemCode":"RM-PCB","goalQty":10}""");
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Contains("공정 루트가 없거나", await DetailAsync(r));
+    }
+
+    [Theory]
+    [InlineData("/api/orders", """{"itemCode":null,"goalQty":10}""")]
+    [InlineData("/api/orders", """{"goalQty":10}""")]
+    [InlineData("/api/orders", """{"itemCode":"FG-100","goalQty":"x"}""")]
+    [InlineData("/api/orders", "{ broken")]
+    [InlineData("/api/lots", """{"orderNo":"A","lineCode":null,"qty":1}""")]
+    [InlineData("/api/items", """{"code":"A","name":"A","type":99,"unit":"EA","spec":null,"routeCode":null}""")]
+    [InlineData("/api/items", """{"code":"A","name":"A","type":"Unknown","unit":"EA","spec":null,"routeCode":null}""")]
+    public async Task 잘못된_형식은_400이다(string url, string json)
+    {
+        var r = await PostRawAsync(url, json);
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Equal("요청 형식이 올바르지 않습니다.", await DetailAsync(r));
+    }
+
+    [Fact]
+    public async Task 화면을_거치지_않아도_서버가_값을_검사한다()
+    {
+        await Assert.ThrowsAsync<ApiException>(() => _api.RegisterItemAsync(new string('A', 31), "A", ItemType.Raw, null, "EA", null));
+        await Assert.ThrowsAsync<ApiException>(() => _api.RegisterStepAsync("R", 1, "A", "A", new string('E', 31), false, 0));
+        await Assert.ThrowsAsync<ApiException>(() => _api.CreateOrderAsync("FG-100", int.MaxValue));
+        var order = await StartedOrderAsync();
+        await _api.CreateLotAsync(order.OrderNo, "A", 50);
+        await Assert.ThrowsAsync<ApiException>(() => _api.CreateLotAsync(order.OrderNo, "A", int.MaxValue));   // 덧셈이 넘치는 값
+        await Assert.ThrowsAsync<ApiException>(() => _api.CreateLotAsync(order.OrderNo, "A/B", 1));
+        Assert.Single(await _api.GetLotsAsync());
+    }
+
+    [Fact]
+    public async Task 보던_상태와_다르면_거부한다()
+    {
+        var seen = await _api.CreateOrderAsync("FG-100", 10);
+        await _api.ReleaseAsync(seen);
+        var ex = await Assert.ThrowsAsync<ApiException>(() => _api.ReleaseAsync(seen));
+        Assert.Contains("다른 단말에서 먼저", ex.Message);
+    }
+
+    [Fact]
+    public async Task 동시에_만들어도_번호가_겹치지_않는다()
+    {
+        var order = await StartedOrderAsync(goal: 1000);
+        var lots = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => _api.CreateLotAsync(order.OrderNo, "A", 10)));
+        Assert.Equal(8, lots.Select(x => x.LotId).Distinct().Count());
+
+        var orders = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => _api.CreateOrderAsync("FG-100", 1)));
+        Assert.Equal(5, orders.Select(x => x.OrderNo).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task 여러_라인이_동시에_만들어도_목표를_넘지_않는다()
+    {
+        var order = await StartedOrderAsync(goal: 100);
+        await Task.WhenAll("ABCDEF".Select(async line =>
+        {
+            try { await _api.CreateLotAsync(order.OrderNo, line.ToString(), 40); } catch (ApiException) { }
+        }));
+        Assert.Equal(80, (await _api.GetLotsAsync()).Sum(x => x.Qty));   // 40 × 2 까지만
+    }
+
+    [Fact]
+    public async Task 서버_내부_오류는_밖으로_내보내지_않는다()
+    {
+        using var broken = Create(s => s.AddScoped<IItemRepository>(_ => throw new InvalidOperationException("secret-connection-string")));
+        var http = broken.CreateClient();
+        await LoginAsync(broken, http);
+        var r = await http.GetAsync("/api/items");
+        var body = await r.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.InternalServerError, r.StatusCode);
+        Assert.DoesNotContain("secret", body);
+        Assert.Contains("관리자에게", await DetailAsync(r));
+    }
+
+    [Fact]
+    public async Task 없는_주소는_404이다()
+    {
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/nothing")).StatusCode);
+    }
+
+    [Fact]
+    public async Task 특수_문자가_있는_루트도_조회한다()
+    {
+        await _api.RegisterStepAsync("R/A&B 1", 10, "CUT", "절단", null, false, 5);
+        Assert.Contains("R/A&B 1", await _api.GetRouteCodesAsync());
+        Assert.Equal("CUT", Assert.Single(await _api.GetStepsAsync("R/A&B 1")).OpCode);
+    }
+
+    [Fact]
+    public async Task 서버를_다시_켜도_데이터가_남는다()
+    {
+        await _api.RegisterItemAsync("FG-200", "온도 모듈", ItemType.Finished, null, "EA", "R-FG100");
+        using var restarted = Create();
+        Assert.Contains(await (await LoginAsync(restarted, restarted.CreateClient())).GetItemsAsync(), x => x.ItemCode == "FG-200");
+    }
+
+    // ------------------------------------------------------------ 로그인과 권한
+
+    private static readonly string[] GetUrls =
+        ["/api/items", "/api/items/producible", "/api/routes", "/api/routes/steps?routeCode=R", "/api/orders", "/api/orders/open",
+         "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30"];
+
+    private static readonly (string Url, string Json)[] ManagerPosts =
+    [
+        ("/api/items", """{"code":"A","name":"A","type":"Raw","spec":null,"unit":"EA","routeCode":null}"""),
+        ("/api/routes/steps", """{"routeCode":"A","opSeq":1,"opCode":"A","opName":"A","equipment":null,"isInspection":false,"stdSeconds":0}"""),
+        ("/api/orders", """{"itemCode":"FG-100","goalQty":1}"""),
+        ("/api/orders/A/release", """{"seenState":"Created"}"""), ("/api/orders/A/start", """{"seenState":"Created"}"""),
+        ("/api/orders/A/complete", """{"seenState":"Created"}"""), ("/api/orders/A/close", """{"seenState":"Created"}"""),
+        ("/api/orders/A/report", """{"seenState":"Created","good":1,"defect":0}"""),
+        ("/api/lots", """{"orderNo":"A","lineCode":"A","qty":1}"""),
+    ];
+
+    private static readonly (string Url, string Json)[] WorkerPosts =
+        [("/api/lots/A/track-in", """{"equipment":null}"""), ("/api/lots/A/track-out", """{"defect":0}""")];
+
+    [Fact]
+    public async Task 로그인하지_않으면_모든_주소가_막힌다()
+    {
+        var anonymous = _factory.CreateClient();
+        foreach (var url in GetUrls)
+            Assert.True((await anonymous.GetAsync(url)).StatusCode == HttpStatusCode.Unauthorized, url);
+        foreach (var (url, json) in ManagerPosts.Concat(WorkerPosts))
+            Assert.True((await anonymous.PostAsync(url, new StringContent(json, Encoding.UTF8, "application/json"))).StatusCode == HttpStatusCode.Unauthorized, url);
+    }
+
+    [Fact]
+    public void 위_목록에_모든_주소가_들어_있다()
+    {
+        var mapped = _factory.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints
+            .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>().Count(x => x.RoutePattern.RawText!.StartsWith("/api"));
+        Assert.Equal(GetUrls.Length + ManagerPosts.Length + WorkerPosts.Length + 1, mapped);   // + 로그인
+    }
+
+    [Fact]
+    public async Task 작업자는_조회와_공정만_할_수_있다()
+    {
+        var http = _factory.CreateClient();
+        await LoginAsync(_factory, http, "worker");
+        foreach (var (url, json) in ManagerPosts)
+            Assert.True((await http.PostAsync(url, new StringContent(json, Encoding.UTF8, "application/json"))).StatusCode == HttpStatusCode.Forbidden, url);
+        foreach (var (url, json) in WorkerPosts)   // 권한은 통과하고, 없는 Lot 이라 400
+            Assert.True((await http.PostAsync(url, new StringContent(json, Encoding.UTF8, "application/json"))).StatusCode == HttpStatusCode.BadRequest, url);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/orders")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("garbage")]
+    [InlineData("")]
+    public async Task 위조한_토큰은_거부한다(string token)
+    {
+        var http = _factory.CreateClient();
+        http.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Bearer " + token);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/items")).StatusCode);
+    }
+
+    [Fact]
+    public async Task 여덟_시간이_지나면_다시_로그인해야_한다()
+    {
+        _clock.Offset = TimeSpan.FromHours(7.9);
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync("/api/items")).StatusCode);
+        _clock.Offset = TimeSpan.FromHours(8.1);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync("/api/items")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("disable")]
+    [InlineData("password")]
+    public async Task 차단하거나_비밀번호를_바꾸면_쓰던_로그인이_바로_막힌다(string action)
+    {
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync("/api/items")).StatusCode);
+        await _factory.Services.GetRequiredService<ScopedRunner>().RunAsync<UserService, int>(async s =>
+        {
+            if (action == "disable") await s.DisableAsync("manager");
+            else await s.ChangePasswordAsync("manager", "new-password-123");
+            return 0;
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync("/api/items")).StatusCode);
+    }
+
+    private Task<HttpResponseMessage> TryLoginAsync(string id, string password) =>
+        _factory.CreateClient().PostAsJsonAsync("/api/login", new LoginRequest(id, password));
+
+    [Fact]
+    public async Task 다섯_번_틀리면_맞는_비밀번호도_5분_동안_막힌다()
+    {
+        // 동시에 시도해도 빠짐없이 센다
+        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => TryLoginAsync("manager", "wrong-password")));
+        var locked = await TryLoginAsync("manager", _password);
+        Assert.Equal(HttpStatusCode.Unauthorized, locked.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await TryLoginAsync("worker", _password)).StatusCode);   // 다른 사람은 정상
+
+        _clock.Offset = TimeSpan.FromMinutes(5.1);
+        Assert.Equal(HttpStatusCode.OK, (await TryLoginAsync("manager", _password)).StatusCode);
+    }
+
+    [Fact]
+    public async Task 실패_이유를_구분할_수_없다()
+    {
+        var wrong = await DetailAsync(await TryLoginAsync("manager", "wrong-password"));
+        Assert.Equal(wrong, await DetailAsync(await TryLoginAsync("nobody", "wrong-password")));
+        for (var i = 0; i < 5; i++) await TryLoginAsync("manager", "wrong-password");
+        Assert.Equal(wrong, await DetailAsync(await TryLoginAsync("manager", _password)));
+    }
+
+    [Fact]
+    public async Task 비밀번호_원문은_저장하지_않는다()
+    {
+        SqliteConnection.ClearAllPools();
+        await using var c = new SqliteConnection($"Data Source={_db}");
+        await c.OpenAsync();
+        await using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT group_concat(USER_ID || PWD_HASH || STAMP) FROM TB_USER";
+        var dump = (string)(await cmd.ExecuteScalarAsync())!;
+        Assert.Contains("manager", dump);
+        Assert.DoesNotContain(_password, dump);
+    }
+
+    [Theory]
+    [InlineData("ab", "long-password-1")]
+    [InlineData("a b c", "long-password-1")]
+    [InlineData("good.id", "short")]
+    public async Task 잘못된_계정은_만들_수_없다(string id, string password)
+    {
+        await Assert.ThrowsAsync<DomainException>(() => _factory.Services.GetRequiredService<ScopedRunner>()
+            .RunAsync<UserService, User>(s => s.AddAsync(id, "이름", UserRole.Operator, password)));
+    }
+
+    [Theory]
+    [InlineData("http", "127.0.0.1", true)]
+    [InlineData("http", "::1", true)]
+    [InlineData("http", "192.168.0.20", false)]
+    [InlineData("https", "192.168.0.20", true)]
+    public void 다른_PC에서는_HTTPS만_허용한다(string scheme, string ip, bool allowed)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Scheme = scheme;
+        context.Connection.RemoteIpAddress = IPAddress.Parse(ip);
+        Assert.Equal(allowed, RequireHttps.IsAllowed(context));
+    }
+}

@@ -1,0 +1,61 @@
+using MiniMes.Core.Items;
+using MiniMes.Core.Lots;
+using MiniMes.Core.Routes;
+using MiniMes.Core.Users;
+using MiniMes.Core.WorkOrders;
+
+namespace MiniMes.Core.Abstractions;
+
+// Core 는 "무엇이 필요한지" 만 정의한다.
+// 실제 DB 접근(EF Core, SQLite)은 Infrastructure 프로젝트가 구현한다. (EP03)
+
+public interface IItemRepository
+{
+    Task<Item?> FindAsync(string itemCode, CancellationToken ct = default);
+    Task<IReadOnlyList<Item>> ListAsync(CancellationToken ct = default);
+    Task AddAsync(Item item, CancellationToken ct = default);
+}
+
+public interface IRouteRepository
+{
+    Task<IReadOnlyList<string>> ListCodesAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<RouteStep>> GetStepsAsync(string routeCode, CancellationToken ct = default);
+    Task AddAsync(RouteStep step, CancellationToken ct = default);
+}
+
+public interface IWorkOrderRepository
+{
+    Task<WorkOrder?> FindAsync(string orderNo, CancellationToken ct = default);
+    Task<IReadOnlyList<WorkOrder>> ListAsync(CancellationToken ct = default);
+    Task<int> NextSequenceAsync(DateTime date, CancellationToken ct = default);
+    Task<IReadOnlyList<WorkOrder>> ListByStateAsync(WorkOrderState state, CancellationToken ct = default);
+    Task AddAsync(WorkOrder order, CancellationToken ct = default);
+}
+
+public interface ILotRepository
+{
+    Task<Lot?> FindAsync(string lotId, CancellationToken ct = default);
+    Task<IReadOnlyList<Lot>> ListAsync(CancellationToken ct = default);
+    /// <summary>기간과 겹치는 공정 이력이 있는 Lot</summary>
+    Task<IReadOnlyList<Lot>> ListByPeriodAsync(DateTime from, DateTime to, CancellationToken ct = default);
+    Task<IReadOnlyList<Lot>> ListByOrderAsync(string orderNo, CancellationToken ct = default);
+    Task<int> NextSequenceAsync(DateTime date, string lineCode, CancellationToken ct = default);
+    Task AddAsync(Lot lot, CancellationToken ct = default);
+}
+
+public interface IUserRepository
+{
+    Task<User?> FindAsync(string userId, CancellationToken ct = default);
+    Task AddAsync(User user, CancellationToken ct = default);
+}
+
+public interface IPasswordHasher
+{
+    string Hash(string password);
+    bool Verify(string hash, string password);
+}
+
+public interface IUnitOfWork
+{
+    Task SaveChangesAsync(CancellationToken ct = default);
+}

@@ -1,0 +1,70 @@
+using MiniMes.Contracts;
+using MiniMes.Core.Lots;
+using MiniMes.Core.Services;
+using MiniMes.Core.WorkOrders;
+
+namespace MiniMes.Api;
+
+// 엔드포인트는 요청을 Core 서비스에 전달하고 결과를 DTO 로 바꾸기만 한다. 규칙은 모두 Core 에 있다.
+public static class Endpoints
+{
+    public static void MapMasterData(this IEndpointRouteBuilder app)
+    {
+        var items = app.MapGroup("/api/items");
+        items.MapGet("/", (MasterDataService s) => s.GetItemsAsync());
+        items.MapGet("/producible", (WorkOrderService s) => s.GetProducibleItemsAsync());
+        items.MapPost("/", (RegisterItemRequest r, MasterDataService s) =>
+            s.RegisterItemAsync(r.Code, r.Name, r.Type, r.Spec, r.Unit, r.RouteCode)).RequireAuthorization(Auth.ManagerOnly);
+
+        var routes = app.MapGroup("/api/routes");
+        routes.MapGet("/", (MasterDataService s) => s.GetRouteCodesAsync());
+        routes.MapGet("/steps", (string routeCode, MasterDataService s) => s.GetStepsAsync(routeCode));
+        routes.MapPost("/steps", (RegisterStepRequest r, MasterDataService s) =>
+            s.RegisterStepAsync(r.RouteCode, r.OpSeq, r.OpCode, r.OpName, r.Equipment, r.IsInspection, r.StdSeconds)).RequireAuthorization(Auth.ManagerOnly);
+    }
+
+    public static void MapWorkOrders(this IEndpointRouteBuilder app)
+    {
+        var orders = app.MapGroup("/api/orders");
+        orders.MapGet("/", async (WorkOrderService s) => (await s.GetOrdersAsync()).Select(x => x.ToDto()));
+        orders.MapGet("/open", async (LotService s) => (await s.GetOpenOrdersAsync()).Select(x => x.ToDto()));
+        orders.MapPost("/", async (CreateOrderRequest r, ScopedRunner run) =>
+            (await run.RunWithRetryAsync<WorkOrderService, WorkOrder>(s => s.CreateAsync(r.ItemCode, r.GoalQty))).ToDto()).RequireAuthorization(Auth.ManagerOnly);
+
+        orders.MapPost("/{orderNo}/release", async (string orderNo, ChangeOrderRequest r, WorkOrderService s) =>
+            (await s.ReleaseAsync(new(orderNo, r.SeenState))).ToDto()).RequireAuthorization(Auth.ManagerOnly);
+        orders.MapPost("/{orderNo}/start", async (string orderNo, ChangeOrderRequest r, WorkOrderService s) =>
+            (await s.StartAsync(new(orderNo, r.SeenState))).ToDto()).RequireAuthorization(Auth.ManagerOnly);
+        orders.MapPost("/{orderNo}/complete", async (string orderNo, ChangeOrderRequest r, WorkOrderService s) =>
+            (await s.CompleteAsync(new(orderNo, r.SeenState))).ToDto()).RequireAuthorization(Auth.ManagerOnly);
+        orders.MapPost("/{orderNo}/close", async (string orderNo, ChangeOrderRequest r, WorkOrderService s) =>
+            (await s.CloseAsync(new(orderNo, r.SeenState))).ToDto()).RequireAuthorization(Auth.ManagerOnly);
+        orders.MapPost("/{orderNo}/report", async (string orderNo, ReportRequest r, WorkOrderService s) =>
+            (await s.ReportAsync(new(orderNo, r.SeenState), r.Good, r.Defect)).ToDto()).RequireAuthorization(Auth.ManagerOnly);
+    }
+
+    public static void MapLots(this IEndpointRouteBuilder app)
+    {
+        var lots = app.MapGroup("/api/lots");
+        lots.MapGet("/", async (LotService s) => (await s.GetLotsAsync()).Select(x => x.ToDto()));
+        lots.MapGet("/scan", async (string barcode, LotService s) => (await s.ScanAsync(barcode)).ToDto());
+        lots.MapPost("/", async (CreateLotRequest r, ScopedRunner run) =>
+            (await run.RunWithRetryAsync<LotService, Lot>(s => s.CreateAsync(r.OrderNo, r.LineCode, r.Qty))).ToDto()).RequireAuthorization(Auth.ManagerOnly);
+        lots.MapPost("/{lotId}/track-in", async (string lotId, TrackInRequest r, ScopedRunner run) =>
+            (await run.RunWithRetryAsync<LotService, LotInfo>(s => s.TrackInAsync(lotId, r.Equipment))).ToDto());
+        lots.MapPost("/{lotId}/track-out", async (string lotId, TrackOutRequest r, ScopedRunner run) =>
+            (await run.RunWithRetryAsync<LotService, LotInfo>(s => s.TrackOutAsync(lotId, r.Defect))).ToDto());
+    }
+
+    public static void MapDashboard(this IEndpointRouteBuilder app) =>
+        app.MapGet("/api/dashboard", (DateOnly date, DashboardService s) => s.GetAsync(date.ToDateTime(TimeOnly.MinValue)));
+
+    private static WorkOrderDto ToDto(this WorkOrder x) => new(
+        x.OrderNo, x.ItemCode, x.GoalQty, x.State, x.GoodQty, x.DefectQty, x.AchievementRate,
+        x.CanRelease, x.CanStart, x.CanReport, x.CanComplete, x.CanClose);
+
+    private static LotDto ToDto(this Lot x) => new(
+        x.LotId, x.OrderNo, x.ItemCode, x.Qty, x.Status, x.CurrentOpSeq, x.Histories);
+
+    private static LotInfoDto ToDto(this LotInfo x) => new(x.Lot.ToDto(), x.Product, x.Current, x.Next);
+}

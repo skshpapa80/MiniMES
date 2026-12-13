@@ -1,0 +1,111 @@
+@page "/"
+@attribute [Authorize]
+@inherits MesPage
+<PageTitle>작업지시 - Mini-MES</PageTitle>
+
+<h1>작업지시</h1>
+<div class="columns">
+    <section>
+        <label>상태
+            <select id="filter" @bind="_filter">
+                <option value="">전체</option>
+                @foreach (var state in Enum.GetValues<WorkOrderState>())
+                {
+                    <option value="@state">@state.Text()</option>
+                }
+            </select>
+        </label>
+
+        <div class="scroll">
+        <table id="orders">
+            <thead><tr><th>지시 번호</th><th>품목</th><th>상태</th><th>목표</th><th>양품</th><th>불량</th><th>달성률</th></tr></thead>
+            <tbody>
+            @foreach (var order in _orders.Where(x => _filter == null || x.State == _filter))
+            {
+                <tr @key="order.OrderNo" class="@(order.OrderNo == _selectedNo ? "selected" : "")" @onclick="() => _selectedNo = order.OrderNo">
+                    <td><button class="link">@order.OrderNo</button></td>
+                    <td>@order.ItemCode</td>
+                    <td>@order.State.Text()</td>
+                    <td>@order.GoalQty</td>
+                    <td>@order.GoodQty</td>
+                    <td>@order.DefectQty</td>
+                    <td>@Display.Percent(order.AchievementRate)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+
+        <div class="actions">
+            <button id="release" disabled="@(Busy || !CanManage || Selected?.CanRelease != true)" @onclick='() => ChangeAsync("확정", Api.ReleaseAsync)'>확정</button>
+            <button id="start" disabled="@(Busy || !CanManage || Selected?.CanStart != true)" @onclick='() => ChangeAsync("작업 시작", Api.StartAsync)'>작업 시작</button>
+            <button id="complete" disabled="@(Busy || !CanManage || Selected?.CanComplete != true)" @onclick='() => ChangeAsync("완료", Api.CompleteAsync)'>완료</button>
+            <button id="close" disabled="@(Busy || !CanManage || Selected?.CanClose != true)" @onclick='() => ChangeAsync("마감", Api.CloseAsync)'>마감</button>
+            <label>양품 <input id="good" type="number" min="0" @bind="_good" /></label>
+            <label>불량 <input id="defect" type="number" min="0" @bind="_defect" /></label>
+            <button id="report" disabled="@(Busy || !CanManage || Selected?.CanReport != true)" @onclick="ReportAsync">실적 등록</button>
+        </div>
+        <p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
+    </section>
+
+    @if (CanManage)
+    {
+    <aside>
+        <h2>작업지시 생성</h2>
+        <label>품목 *
+            <select id="item" @bind="_itemCode">
+                <option value=""></option>
+                @foreach (var item in _items)
+                {
+                    <option value="@item.ItemCode">@item.ItemName</option>
+                }
+            </select>
+        </label>
+        <label>목표 수량 * <input id="goal" type="number" min="1" @bind="_goal" /></label>
+        <button id="create" class="primary" disabled="@(Busy || _itemCode == "" || _goal == null)" @onclick="CreateAsync">생성</button>
+    </aside>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<WorkOrderDto> _orders = [];
+    private IReadOnlyList<Item> _items = [];
+    private WorkOrderState? _filter;
+    private string? _selectedNo;
+    private string _itemCode = "";
+    private int? _goal, _good, _defect;
+
+    private WorkOrderDto? Selected => _orders.FirstOrDefault(x =>
+        x.OrderNo == _selectedNo && (_filter == null || x.State == _filter));
+
+    protected override async Task LoadAsync()
+    {
+        _orders = await Api.GetOrdersAsync();
+        _items = await Api.GetProducibleItemsAsync();
+    }
+
+    private Task CreateAsync() => RunAsync(async () =>
+    {
+        var order = await Api.CreateOrderAsync(_itemCode, _goal!.Value);
+        _goal = null;
+        _filter = null;
+        _selectedNo = order.OrderNo;
+        await LoadAsync();
+        Show($"작업지시를 만들었습니다: {order.OrderNo}");
+    });
+
+    private Task ReportAsync() => ChangeAsync("실적 등록", async seen =>
+    {
+        var order = await Api.ReportAsync(seen, _good ?? 0, _defect ?? 0);
+        _good = _defect = null;
+        return order;
+    });
+
+    /// <summary>상태를 바꾸고 목록을 다시 읽는다. 실패해도 다시 읽어 최신 상태를 보여 준다.</summary>
+    private Task ChangeAsync(string action, Func<WorkOrderDto, Task<WorkOrderDto>> change) => RunAsync(async () =>
+    {
+        var seen = Selected!;
+        if (await TryAsync(() => change(seen))) Show($"{action}: {seen.OrderNo}");
+        await LoadAsync();
+    });
+}

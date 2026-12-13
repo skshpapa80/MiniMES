@@ -1,0 +1,74 @@
+@page "/lots"
+@attribute [Authorize]
+@inherits MesPage
+<PageTitle>Lot 관리 - Mini-MES</PageTitle>
+
+<h1>Lot 관리</h1>
+<div class="columns">
+    <section>
+        <div class="scroll">
+        <table id="lots">
+            <thead><tr><th>Lot 번호</th><th>작업지시</th><th>품목</th><th>수량</th><th>공정</th><th>상태</th></tr></thead>
+            <tbody>
+            @foreach (var lot in _lots)
+            {
+                <tr @key="lot.LotId" class="@(lot.LotId == _selectedId ? "selected" : "")" @onclick="() => _selectedId = lot.LotId">
+                    <td><button class="link">@lot.LotId</button></td>
+                    <td>@lot.OrderNo</td>
+                    <td>@lot.ItemCode</td>
+                    <td>@lot.Qty</td>
+                    <td>@lot.CurrentOpSeq</td>
+                    <td>@lot.Status.Text()</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+        <p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
+        <h2>공정 이력</h2>
+        <HistoryTable Items="_lots.FirstOrDefault(x => x.LotId == _selectedId)?.Histories" />
+    </section>
+
+    @if (CanManage)
+    {
+    <aside>
+        <h2>Lot 생성</h2>
+        <label>진행 중인 작업지시 *
+            <select id="order" @bind="_orderNo">
+                <option value=""></option>
+                @foreach (var order in _orders)
+                {
+                    <option value="@order.OrderNo">@order.OrderNo</option>
+                }
+            </select>
+        </label>
+        <label>라인 코드 * <input id="line" maxlength="3" @bind="_line" /></label>
+        <label>수량 * <input id="qty" type="number" min="1" @bind="_qty" /></label>
+        <button id="create" class="primary" disabled="@(Busy || _orderNo == "" || _qty == null)" @onclick="CreateAsync">생성</button>
+    </aside>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<LotDto> _lots = [];
+    private IReadOnlyList<WorkOrderDto> _orders = [];
+    private string? _selectedId;
+    private string _orderNo = "", _line = "A";
+    private int? _qty;
+
+    protected override async Task LoadAsync()
+    {
+        _orders = await Api.GetOpenOrdersAsync();
+        _lots = await Api.GetLotsAsync();
+        if (_orders.All(x => x.OrderNo != _orderNo)) _orderNo = "";
+    }
+
+    private Task CreateAsync() => RunAsync(async () =>
+    {
+        var lot = await Api.CreateLotAsync(_orderNo, _line, _qty!.Value);
+        _qty = null;
+        _selectedId = lot.LotId;
+        await LoadAsync();
+        Show($"Lot을 만들었습니다: {lot.LotId}");
+    });
+}

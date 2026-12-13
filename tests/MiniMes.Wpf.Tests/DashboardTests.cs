@@ -1,0 +1,149 @@
+using MiniMes.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using MiniMes.Core.Lots;
+using MiniMes.Core.Services;
+using MiniMes.Core.WorkOrders;
+using MiniMes.Infrastructure.Persistence;
+using MiniMes.Wpf.ViewModels;
+
+namespace MiniMes.Wpf.Tests;
+
+public sealed class DashboardTests : IDisposable
+{
+    private readonly MovingClock _clock = new() { Now = new(2026, 11, 30, 9, 0, 0, TimeSpan.Zero) };
+    private readonly TestServer _server;
+    private ServiceProvider _services => _server.Client;
+
+    public DashboardTests()
+    {
+        _server = new TestServer(_clock);
+    }
+
+    public void Dispose() => _server.Dispose();
+
+    private sealed class MovingClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+        public override DateTimeOffset GetUtcNow() => Now;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+        public void At(int hour, int minute = 0) => Now = new(Now.Date.AddHours(hour).AddMinutes(minute), TimeSpan.Zero);
+    }
+
+    private Task<T> DoAsync<TService, T>(Func<TService, Task<T>> work) where TService : notnull =>
+        _server.OtherTerminalAsync(work);
+
+    private async Task<Lot> NewLotAsync(int qty)
+    {
+        var order = await DoAsync<WorkOrderService, WorkOrder>(s => s.CreateAsync("FG-100", 1000));
+        order = await DoAsync<WorkOrderService, WorkOrder>(s => s.ReleaseAsync(order));
+        order = await DoAsync<WorkOrderService, WorkOrder>(s => s.StartAsync(order));
+        return await DoAsync<LotService, Lot>(s => s.CreateAsync(order.OrderNo, "A", qty));
+    }
+
+    private async Task StepAsync(string lotId, string eq, int inMin, int outMin, int defect = 0)
+    {
+        _clock.At(9, inMin);
+        await DoAsync<LotService, LotInfo>(s => s.TrackInAsync(lotId, eq));
+        _clock.At(9, outMin);
+        await DoAsync<LotService, LotInfo>(s => s.TrackOutAsync(lotId, defect));
+    }
+
+    private async Task<DashboardViewModel> OpenAsync()
+    {
+        var vm = _services.GetRequiredService<DashboardViewModel>();
+        await vm.LoadAsync();
+        return vm;
+    }
+
+    [Fact]
+    public async Task 공정을_진행하면_수율과_생산량이_집계된다()
+    {
+        var lot = await NewLotAsync(50);
+        await StepAsync(lot.LotId, "SMT-01", 0, 20);
+        await StepAsync(lot.LotId, "ASSY-01", 20, 50, defect: 2);
+        await StepAsync(lot.LotId, "INSP-01", 50, 65);
+        _clock.At(18);
+        await _server.LoginAsync();   // 8시간이 지나 다시 로그인
+        var vm = await OpenAsync();
+
+        Assert.Equal((48, 2, 0), (vm.Data!.FinishedGood, vm.Data.Defect, vm.Data.RunningLots));
+        Assert.Equal(["SMT 실장", "조립", "최종 검사"], vm.Data.Yields.Select(x => x.StepName));
+        Assert.Equal(0.96, vm.Data.Yields[1].Yield, 6);
+        Assert.Equal(9, vm.Data.Hours.Count);
+        Assert.Equal(60.0 / 180, vm.Data.Hours[0].Result.Availability!.Value, 6);   // 설비 3대 중 60분
+        Assert.Equal(0, vm.Data.Hours[2].Result.Oee);
+    }
+
+    [Fact]
+    public async Task 공정_중인_Lot은_아직_완성이_아니다()
+    {
+        var lot = await NewLotAsync(50);
+        _clock.At(9, 10);
+        await DoAsync<LotService, LotInfo>(s => s.TrackInAsync(lot.LotId, "SMT-01"));
+        _clock.At(9, 30);
+        var vm = await OpenAsync();
+
+        Assert.Equal((0, 1), (vm.Data!.FinishedGood, vm.Data.RunningLots));
+        Assert.Equal(20.0 / 30, vm.Data.Hours[0].Result.Availability!.Value, 6);
+        Assert.Null(vm.Data.Hours[1].Result.Oee);   // 아직 오지 않은 시간
+    }
+
+    [Fact]
+    public async Task 이력이_없는_날짜를_고르면_비어_있다()
+    {
+        var lot = await NewLotAsync(10);
+        await StepAsync(lot.LotId, "SMT-01", 0, 10);
+        var vm = await OpenAsync();
+        Assert.Single(vm.Data!.Yields);
+
+        vm.Date = vm.Date.AddDays(-1);
+        await vm.Loaded;
+        Assert.Empty(vm.Data!.Yields);
+        Assert.Null(vm.Data.Day.Oee);
+        Assert.Equal(vm.Date, vm.Data.Date);
+    }
+
+    [Fact]
+    public async Task 자정이_지나면_새_날짜를_보여_준다()
+    {
+        var vm = await OpenAsync();
+        _clock.Now = _clock.Now.AddDays(1);
+        await _server.LoginAsync();
+        await vm.LoadAsync();
+        Assert.Equal(new DateTime(2026, 12, 1), vm.Date);
+
+        // 지난 날짜를 일부러 고른 경우에는 그대로 둔다
+        vm.Date = new DateTime(2026, 11, 30);
+        _clock.Now = _clock.Now.AddDays(1);
+        await _server.LoginAsync();
+        await vm.LoadAsync();
+        Assert.Equal(new DateTime(2026, 11, 30), vm.Date);
+    }
+
+    [Fact]
+    public async Task 공정을_등록할_때_표준_시간을_넣을_수_있다()
+    {
+        var vm = _services.GetRequiredService<RoutesViewModel>();
+        await vm.LoadAsync();
+        Assert.Equal([20, 30, 15], vm.Steps.Select(x => x.StdSeconds));
+
+        vm.OpSeq = "15";
+        vm.OpCode = "AOI";
+        vm.OpName = "외관 검사";
+        vm.StdSeconds = "7.5";
+        await vm.SaveCommand.ExecuteAsync();
+        Assert.False(vm.IsError, vm.Message);
+        Assert.Equal(7.5, vm.Steps.Single(x => x.OpCode == "AOI").StdSeconds);
+
+        vm.OpSeq = "16";
+        vm.OpCode = "X";
+        vm.OpName = "X";
+        foreach (var bad in new[] { "-1", "NaN", "∞", "x" })
+        {
+            vm.StdSeconds = bad;
+            await vm.SaveCommand.ExecuteAsync();
+            Assert.True(vm.IsError, bad);
+        }
+    }
+}

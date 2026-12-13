@@ -1,0 +1,121 @@
+@page "/dashboard"
+@attribute [Authorize]
+@inherits MesPage
+@implements IDisposable
+@inject TimeProvider Clock
+<PageTitle>대시보드 - Mini-MES</PageTitle>
+
+<h1>대시보드</h1>
+<div class="actions">
+    <label>날짜 <input id="date" type="date" value="@_date.ToString("yyyy-MM-dd")" @onchange="ChangeDateAsync" /></label>
+    <button id="refresh" @onclick="() => TryAsync(LoadAsync)">새로 고침</button>
+    <span class="muted right">@(_data == null ? "" : $"갱신 {_data.UpdatedAt:HH:mm:ss}")</span>
+</div>
+<p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
+
+@if (_data != null)
+{
+    <div class="cards">
+        <div><span>OEE</span><b id="oee">@Display.Percent(_data.Day.Oee)</b></div>
+        <div><span>가동률</span><b>@Display.Percent(_data.Day.Availability)</b></div>
+        <div><span>성능</span><b>@Display.Percent(_data.Day.Performance)</b></div>
+        <div><span>품질</span><b>@Display.Percent(_data.Day.Quality)</b></div>
+        <div><span>완성 / 불량</span><b id="output">@($"{_data.FinishedGood:N0} / {_data.Defect:N0}")</b></div>
+        <div><span>진행 중 Lot</span><b>@_data.RunningLots</b></div>
+    </div>
+
+    <div class="columns">
+        <section>
+            <h2>시간대별 OEE</h2>
+            <HourlyChart Points="_data.Hours" Target="DashboardService.TargetOee" />
+            <details>
+                <summary>표로 보기</summary>
+                <div class="scroll">
+                <table id="hours">
+                    <thead><tr><th>시각</th><th>가동률</th><th>성능</th><th>품질</th><th>OEE</th></tr></thead>
+                    <tbody>
+                    @foreach (var h in _data.Hours)
+                    {
+                        <tr @key="h.Hour">
+                            <td>@(h.Hour)시</td>
+                            <td>@Display.Percent(h.Result.Availability)</td>
+                            <td>@Display.Percent(h.Result.Performance)</td>
+                            <td>@Display.Percent(h.Result.Quality)</td>
+                            <td>@Display.Percent(h.Result.Oee)</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+                </div>
+            </details>
+        </section>
+        <aside>
+            <h2>공정별 수율</h2>
+            @foreach (var y in _data.Yields)
+            {
+                <div class="yield" @key="y.StepCode">
+                    <div><span>@y.StepName</span><b>@Display.Percent(y.Yield, 1)</b></div>
+                    <progress max="1" value="@y.Yield.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-label="@y.StepName"></progress>
+                    <small>양품 @y.Good.ToString("N0") · 불량 @y.Defect.ToString("N0")</small>
+                </div>
+            }
+        </aside>
+    </div>
+}
+
+@code {
+    private readonly CancellationTokenSource _closed = new();
+    private DateTime _today, _date;
+    private DashboardData? _data;
+    private int _request;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _today = _date = Clock.GetLocalNow().Date;
+        await base.OnInitializedAsync();
+        _ = RefreshLoopAsync();
+    }
+
+    /// <summary>화면이 열려 있는 동안 10초마다 새로 고친다.</summary>
+    private async Task RefreshLoopAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10), Clock);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_closed.Token))
+                await InvokeAsync(async () =>
+                {
+                    await TryAsync(LoadAsync);
+                    StateHasChanged();
+                });
+        }
+        catch (OperationCanceledException) { /* 화면을 닫음 */ }
+    }
+
+    protected override async Task LoadAsync()
+    {
+        // 오늘을 보던 중 자정이 지나면 새 날짜로 넘어간다
+        var today = Clock.GetLocalNow().Date;
+        if (_date == _today) _date = today;
+        _today = today;
+
+        var request = ++_request;
+        var data = await Api.GetDashboardAsync(_date);
+        if (request != _request) return;   // 그사이 새 조회가 시작됐다면 버린다
+        _data = data;
+        Show("");
+    }
+
+    private Task ChangeDateAsync(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), out var date)) return Task.CompletedTask;
+        _date = date.Date;
+        return TryAsync(LoadAsync);
+    }
+
+    public void Dispose()
+    {
+        _closed.Cancel();
+        _closed.Dispose();
+    }
+}

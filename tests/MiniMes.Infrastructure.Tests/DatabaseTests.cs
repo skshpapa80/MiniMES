@@ -1,0 +1,171 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using MiniMes.Core.Abstractions;
+using MiniMes.Core.Items;
+using MiniMes.Core.Lots;
+using MiniMes.Core.Routes;
+using MiniMes.Core.WorkOrders;
+using MiniMes.Infrastructure.Persistence;
+using MiniMes.Infrastructure.Repositories;
+
+namespace MiniMes.Infrastructure.Tests;
+
+/// <summary>테스트마다 새 SQLite 메모리 DB 에 실제 마이그레이션을 적용한다.</summary>
+public sealed class DatabaseTests : IDisposable
+{
+    private static readonly DateTime Now = new(2026, 11, 29, 9, 0, 0);
+    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+
+    public DatabaseTests()
+    {
+        _connection.Open();   // 연결을 닫으면 메모리 DB 가 사라진다
+        using var db = NewDb();
+        db.Database.Migrate();
+    }
+
+    public void Dispose() => _connection.Dispose();
+
+    private MesDbContext NewDb() =>
+        new(new DbContextOptionsBuilder<MesDbContext>().UseSqlite(_connection).Options);
+
+    private static WorkOrder NewOrder(string itemCode = "FG-100") =>
+        new() { OrderNo = "WO-0001", ItemCode = itemCode, GoalQty = 100 };
+
+    private static Lot NewLot(string line, int seq) => new()
+    {
+        LotId = LotIdGenerator.Create(Now, line, seq), OrderNo = "WO-0001", ItemCode = "FG-100", Qty = 50,
+    };
+
+    [Fact]
+    public async Task 마이그레이션하면_기준정보가_들어_있다()
+    {
+        await using var db = NewDb();
+        var items = await new EfItemRepository(db).ListAsync();
+        var steps = await new EfRouteRepository(db).GetStepsAsync("R-FG100");
+
+        Assert.Equal(3, items.Count);
+        Assert.Equal(["SMT", "ASSY", "INSP"], steps.Select(x => x.OpCode));
+    }
+
+    [Fact]
+    public void 엔티티와_마이그레이션이_일치한다()
+    {
+        using var db = NewDb();
+        Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public async Task 새_품목을_저장하고_다시_읽는다()
+    {
+        await using (var db = NewDb())
+        {
+            await new EfItemRepository(db).AddAsync(
+                new Item { ItemCode = "RM-CHIP", ItemName = "센서 칩", ItemType = ItemType.Raw });
+            await new EfUnitOfWork(db).SaveChangesAsync();
+        }
+
+        await using var db2 = NewDb();
+        Assert.Equal("센서 칩", (await new EfItemRepository(db2).FindAsync("RM-CHIP"))?.ItemName);
+    }
+
+    [Fact]
+    public async Task 작업지시_상태는_문자열로_저장된다()
+    {
+        await using (var db = NewDb())
+        {
+            var wo = NewOrder();
+            wo.Release();
+            wo.Start(Now);
+            await new EfWorkOrderRepository(db).AddAsync(wo);
+            await new EfUnitOfWork(db).SaveChangesAsync();
+        }
+
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "SELECT STATE_FLAG FROM TB_WORK_ORDER WHERE ORDER_NO = 'WO-0001'";
+        Assert.Equal("InProgress", cmd.ExecuteScalar());
+
+        await using var db2 = NewDb();
+        var found = Assert.Single(await new EfWorkOrderRepository(db2).ListByStateAsync(WorkOrderState.InProgress));
+        Assert.Equal(Now, found.StartedAt);
+    }
+
+    [Fact]
+    public async Task 없는_품목의_작업지시는_저장할_수_없다()
+    {
+        await using var db = NewDb();
+        await new EfWorkOrderRepository(db).AddAsync(NewOrder("NO-ITEM"));
+        await Assert.ThrowsAsync<DbUpdateException>(() => new EfUnitOfWork(db).SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task 앱을_껐다_켜도_Lot_공정을_이어서_진행한다()
+    {
+        string lotId;
+        await using (var db = NewDb())
+        {
+            var lot = NewLot("A", 1);
+            lotId = lot.LotId;
+            await new EfWorkOrderRepository(db).AddAsync(NewOrder());
+            await new EfLotRepository(db).AddAsync(lot);
+            await new EfUnitOfWork(db).SaveChangesAsync();
+        }
+
+        // 투입과 완료를 매번 새 DbContext 에서 처리
+        foreach (var (seq, code, defect) in new[] { (10, "SMT", 0), (20, "ASSY", 2), (30, "INSP", 0) })
+        {
+            await using (var db = NewDb())
+            {
+                var lot = await new EfLotRepository(db).FindAsync(lotId);
+                lot!.TrackIn(seq, code, "EQ-01", Now.AddMinutes(seq));
+                await new EfUnitOfWork(db).SaveChangesAsync();
+            }
+            await using (var db = NewDb())
+            {
+                var lot = await new EfLotRepository(db).FindAsync(lotId);
+                lot!.TrackOut(lot.Qty - defect, defect, Now.AddMinutes(seq + 5), seq == 30);
+                await new EfUnitOfWork(db).SaveChangesAsync();
+            }
+        }
+
+        await using var db2 = NewDb();
+        var saved = await new EfLotRepository(db2).FindAsync(lotId);
+        Assert.Equal(LotStatus.Finished, saved!.Status);
+        Assert.Equal(48, saved.Qty);
+        Assert.Equal([10, 20, 30], saved.Histories.Select(x => x.OpSeq));
+        Assert.All(saved.Histories, x => Assert.NotNull(x.TrackOutDt));
+        Assert.Equal(2, saved.Histories[1].DefectQty);
+    }
+
+    [Fact]
+    public async Task Lot_일련번호는_날짜와_라인별로_증가한다()
+    {
+        await using var db = NewDb();
+        var lots = new EfLotRepository(db);
+        Assert.Equal(1, await lots.NextSequenceAsync(Now, "a"));
+
+        await new EfWorkOrderRepository(db).AddAsync(NewOrder());
+        await lots.AddAsync(NewLot("A", 1));
+        await lots.AddAsync(NewLot("A", 2));
+        await new EfUnitOfWork(db).SaveChangesAsync();
+
+        Assert.Equal(3, await lots.NextSequenceAsync(Now, "a"));
+        Assert.Equal(1, await lots.NextSequenceAsync(Now, "b"));
+        Assert.Equal(1, await lots.NextSequenceAsync(Now.AddDays(1), "a"));
+    }
+
+    [Fact]
+    public void DI에_등록한_서비스를_꺼낼_수_있다()
+    {
+        using var provider = new ServiceCollection()
+            .AddMiniMesInfrastructure("Data Source=:memory:")
+            .BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+
+        Assert.IsType<EfItemRepository>(scope.ServiceProvider.GetRequiredService<IItemRepository>());
+        Assert.IsType<EfRouteRepository>(scope.ServiceProvider.GetRequiredService<IRouteRepository>());
+        Assert.IsType<EfWorkOrderRepository>(scope.ServiceProvider.GetRequiredService<IWorkOrderRepository>());
+        Assert.IsType<EfLotRepository>(scope.ServiceProvider.GetRequiredService<ILotRepository>());
+        Assert.IsType<DuplicateAwareUnitOfWork>(scope.ServiceProvider.GetRequiredService<IUnitOfWork>());
+    }
+}

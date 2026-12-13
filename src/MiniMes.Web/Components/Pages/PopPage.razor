@@ -1,0 +1,87 @@
+@page "/pop"
+@attribute [Authorize]
+@inherits MesPage
+<PageTitle>POP - Mini-MES</PageTitle>
+
+<h1>POP</h1>
+<div class="pop">
+    <form class="scan" @onsubmit="ScanAsync">
+        <input id="barcode" @ref="_barcodeBox" @bind="_barcode" placeholder="바코드를 스캔하세요" autocomplete="off" />
+        <button id="scan" disabled="@Busy">조회</button>
+    </form>
+
+    <dl class="lot">
+        <div><dt>Lot 번호</dt><dd id="lot">@(_info?.Lot.LotId ?? "-")</dd></div>
+        <div><dt>품목</dt><dd id="product">@(_info?.Product.ItemName ?? "-")</dd></div>
+        <div><dt>수량 / 상태</dt><dd id="status">@(_info == null ? "-" : $"{_info.Lot.Qty} / {_info.Lot.Status.Text()}")</dd></div>
+        <div><dt>진행 공정 → 다음 공정</dt><dd id="step">@(_info?.Current?.OpName ?? "-") → @(_info?.Next?.OpName ?? "-")</dd></div>
+    </dl>
+
+    <div class="actions big">
+        <label>설비 <input id="equipment" maxlength="30" @bind="_equipment" /></label>
+        <button id="track-in" disabled="@(!CanTrackIn)" @onclick='() => TrackAsync("투입", id => Api.TrackInAsync(id, _equipment))'>투입</button>
+        <label>불량 <input id="defect" type="number" min="0" @bind="_defect" /></label>
+        <button id="track-out" disabled="@(!CanTrackOut)" @onclick='() => TrackAsync("완료", id => Api.TrackOutAsync(id, _defect ?? 0))'>완료</button>
+    </div>
+    <p id="message" class="message big @(IsError ? "error" : "")" role="status">@Message</p>
+    <HistoryTable Items="_info?.Lot.Histories" />
+</div>
+
+@code {
+    private ElementReference _barcodeBox;
+    private LotInfoDto? _info;
+    private string _barcode = "", _equipment = "";
+    private int? _defect;
+
+    private bool CanTrackIn => !Busy && _info is { Lot.Status: LotStatus.Waiting, Next: not null };
+    private bool CanTrackOut => !Busy && _info?.Lot.Status == LotStatus.Running;
+
+    protected override Task LoadAsync() => Task.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await _barcodeBox.FocusAsync();
+    }
+
+    private async Task ScanAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_barcode)) return;
+        await RunAsync(async () =>
+        {
+            var barcode = _barcode;
+            _barcode = "";   // 다음 스캔을 바로 받을 수 있게 비운다
+            _info = null;    // 실패했을 때 이전 Lot 을 잘못 처리하지 않게
+            _info = await Api.ScanAsync(barcode);
+            Reset();
+            Show($"스캔: {_info.Lot.LotId}");
+        });
+        await _barcodeBox.FocusAsync();
+    }
+
+    private async Task TrackAsync(string action, Func<string, Task<LotInfoDto>> track)
+    {
+        if (_info == null) return;
+        await RunAsync(async () =>
+        {
+            var lotId = _info.Lot.LotId;
+            var step = (_info.Current ?? _info.Next)?.OpName;
+            if (await TryAsync(async () => _info = await track(lotId)))
+            {
+                Reset();
+                Show($"{step} {action}: {lotId}");
+            }
+            else
+            {
+                _info = await Api.ScanAsync(lotId);   // 거절되면 최신 상태를 다시 읽는다
+            }
+        });
+        await _barcodeBox.FocusAsync();
+    }
+
+    /// <summary>입력칸을 다음 공정 기준으로 되돌린다.</summary>
+    private void Reset()
+    {
+        _equipment = _info?.Next?.EquipmentCode ?? "";
+        _defect = null;
+    }
+}

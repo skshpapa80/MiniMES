@@ -1,0 +1,23 @@
+using Microsoft.EntityFrameworkCore;
+using MiniMes.Core.Items;
+using MiniMes.Core.Lots;
+using MiniMes.Core.Routes;
+using MiniMes.Core.Users;
+using MiniMes.Core.WorkOrders;
+
+namespace MiniMes.Infrastructure.Persistence;
+
+public class MesDbContext(DbContextOptions<MesDbContext> options) : DbContext(options)
+{
+    public DbSet<Item> Items => Set<Item>();
+    public DbSet<RouteStep> RouteSteps => Set<RouteStep>();
+    public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
+    public DbSet<Lot> Lots => Set<Lot>();
+    public DbSet<User> Users => Set<User>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(MesDbContext).Assembly);
+        SeedData.Apply(modelBuilder);
+    }
+}

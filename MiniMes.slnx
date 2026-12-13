@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MiniMes.Api/MiniMes.Api.csproj" />
+    <Project Path="src/MiniMes.ApiClient/MiniMes.ApiClient.csproj" />
+    <Project Path="src/MiniMes.Contracts/MiniMes.Contracts.csproj" />
+    <Project Path="src/MiniMes.Core/MiniMes.Core.csproj" />
+    <Project Path="src/MiniMes.Infrastructure/MiniMes.Infrastructure.csproj" />
+    <Project Path="src/MiniMes.Web/MiniMes.Web.csproj" />
+    <Project Path="src/MiniMes.Wpf/MiniMes.Wpf.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MiniMes.Api.Tests/MiniMes.Api.Tests.csproj" />
+    <Project Path="tests/MiniMes.Core.Tests/MiniMes.Core.Tests.csproj" />
+    <Project Path="tests/MiniMes.Infrastructure.Tests/MiniMes.Infrastructure.Tests.csproj" />
+    <Project Path="tests/MiniMes.Web.Tests/MiniMes.Web.Tests.csproj" />
+    <Project Path="tests/MiniMes.Wpf.Tests/MiniMes.Wpf.Tests.csproj" />
+  </Folder>
+</Solution>

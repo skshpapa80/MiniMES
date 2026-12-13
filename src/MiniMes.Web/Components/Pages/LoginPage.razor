@@ -1,0 +1,55 @@
+@page "/login"
+@layout EmptyLayout
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@inject MesApiClient Api
+@inject NavigationManager Navigation
+<PageTitle>로그인 - Mini-MES</PageTitle>
+
+<div class="login">
+    <h1>Mini-MES <small>Web</small></h1>
+    <form method="post" @formname="login" @onsubmit="LoginAsync">
+        <AntiforgeryToken />
+        <label>아이디 <input id="user" name="Input.UserId" value="@Input.UserId" maxlength="30" autocomplete="username" autofocus required /></label>
+        <label>비밀번호 <input id="password" name="Input.Password" type="password" maxlength="128" autocomplete="current-password" required /></label>
+        <button id="login" class="primary">로그인</button>
+        <p id="message" class="message error" role="alert">@_message</p>
+    </form>
+</div>
+
+@code {
+    private string _message = "";
+
+    [CascadingParameter] private HttpContext Http { get; set; } = null!;
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = null!;
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    public class LoginInput
+    {
+        public string? UserId { get; set; }
+        public string? Password { get; set; }
+    }
+
+    [SupplyParameterFromQuery] private bool Expired { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+        if (Expired) _message = "로그인이 만료되었습니다. 다시 로그인하세요.";
+    }
+
+    private async Task LoginAsync()
+    {
+        try
+        {
+            var login = await Api.LoginAsync(Input.UserId ?? "", Input.Password ?? "");
+            await WebSession.SignInAsync(Http, login);
+        }
+        catch (ApiException ex)
+        {
+            _message = ex.Message;
+            return;
+        }
+        Navigation.NavigateTo(WebSession.SafeReturnUrl(ReturnUrl));
+    }
+}
