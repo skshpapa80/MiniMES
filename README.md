@@ -5,6 +5,26 @@
 
 > 학습용 프로젝트입니다. 실제 공장에 적용하려면 보안 점검, 장애 대응, 백업 복구 연습이 더 필요합니다.
 
+## 강좌
+
+설계부터 배포까지 만드는 과정을 영상 강좌 10편과 블로그 글로 정리했습니다. 블로그 글에는 편마다 코드와 설명이 있습니다.
+
+- ▶ YouTube 채널: [@CodingPlusPlusTube](https://www.youtube.com/@CodingPlusPlusTube)
+- 📝 블로그: [skshpapa80.github.io](https://skshpapa80.github.io/)
+
+| 편 | 단계 | 주제 | 영상 | 블로그 |
+|---|---|---|---|---|
+| #1 | 설계 | MES 시스템 설계 문서 | [YouTube](https://youtu.be/T9oXbj8mNb0) | [글](https://skshpapa80.github.io/2026/12/02/csharp-mes-01/) |
+| #2 | 1단계 WPF | 솔루션 구조와 도메인 모델 | [YouTube](https://youtu.be/wC668q32mog) | [글](https://skshpapa80.github.io/2026/12/02/csharp-mes-02/) |
+| #3 | 1단계 WPF | EF Core + SQLite 데이터베이스 | [YouTube](https://youtu.be/GAmpxvAH3FI) | [글](https://skshpapa80.github.io/2026/12/04/csharp-mes-03/) |
+| #4 | 1단계 WPF | WPF MVVM 기준정보 화면 | [YouTube](https://youtu.be/tc3Zqh4aeY4) | [글](https://skshpapa80.github.io/2026/12/04/csharp-mes-04/) |
+| #5 | 1단계 WPF | 작업지시 관리 화면 | [YouTube](https://youtu.be/IYnCYMwmF_w) | [글](https://skshpapa80.github.io/2026/12/07/csharp-mes-05/) |
+| #6 | 1단계 WPF | Lot Track-In / Track-Out | [YouTube](https://youtu.be/pVLpJkk-xso) | [글](https://skshpapa80.github.io/2026/12/07/csharp-mes-06/) |
+| #7 | 1단계 WPF | OEE 대시보드 | [YouTube](https://youtu.be/Lul1D5-CRns) | [글](https://skshpapa80.github.io/2026/12/08/csharp-mes-07/) |
+| #8 | 2단계 Web API | ASP.NET Core Web API로 3-Tier 전환 | [YouTube](https://youtu.be/7P3VbvdGnAo) | [글](https://skshpapa80.github.io/2026/12/08/csharp-mes-08/) |
+| #9 | 3단계 Blazor | Blazor 웹 화면 | [YouTube](https://youtu.be/IdmFbs9ODeE) | [글](https://skshpapa80.github.io/2026/12/09/csharp-mes-09/) |
+| #10 | 4단계 배포 | 로그인·권한·HTTPS·배포 (완결) | [YouTube](https://youtu.be/VU8ju7CpT8w) | [글](https://skshpapa80.github.io/2026/12/10/csharp-mes-10/) |
+
 ## 주요 기능
 
 - **기준정보** — 품목(원자재/반제품/완제품), 공정 루트와 표준 시간
