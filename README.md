@@ -137,3 +137,7 @@ dotnet tool restore
 ```bash
 dotnet ef database update --project src/MiniMes.Infrastructure
 ```
+
+## 라이선스
+
+[MIT License](LICENSE) — 자유롭게 사용 · 수정 · 배포할 수 있으며, 저작권 표시와 라이선스 문구를 함께 남겨 주세요.
