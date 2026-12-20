@@ -7,7 +7,8 @@
 
 ## 강좌
 
-설계부터 배포까지 만드는 과정을 영상 강좌 10편과 블로그 글로 정리했습니다. 블로그 글에는 편마다 코드와 설명이 있습니다.
+설계부터 배포까지 만드는 과정을 영상 강좌와 블로그 글로 정리했습니다. 블로그 글에는 편마다 코드와 설명이 있습니다.
+시즌 1(#1~#10)은 설계부터 배포까지, 시즌 2(#11~)는 현장에서 필요한 기능을 더합니다. 편마다 git 태그(`v1.0` = 시즌 1 완성본, `ep11` …)로 그 편의 코드를 받을 수 있습니다.
 
 - ▶ YouTube 채널: [@CodingPlusPlusTube](https://www.youtube.com/@CodingPlusPlusTube)
 - 📝 블로그: [skshpapa80.github.io](https://skshpapa80.github.io/)
@@ -23,7 +24,8 @@
 | #7 | 1단계 WPF | OEE 대시보드 | [YouTube](https://youtu.be/Lul1D5-CRns) | [글](https://skshpapa80.github.io/2026/12/08/csharp-mes-07/) |
 | #8 | 2단계 Web API | ASP.NET Core Web API로 3-Tier 전환 | [YouTube](https://youtu.be/7P3VbvdGnAo) | [글](https://skshpapa80.github.io/2026/12/08/csharp-mes-08/) |
 | #9 | 3단계 Blazor | Blazor 웹 화면 | [YouTube](https://youtu.be/IdmFbs9ODeE) | [글](https://skshpapa80.github.io/2026/12/09/csharp-mes-09/) |
-| #10 | 4단계 배포 | 로그인·권한·HTTPS·배포 (완결) | [YouTube](https://youtu.be/VU8ju7CpT8w) | [글](https://skshpapa80.github.io/2026/12/10/csharp-mes-10/) |
+| #10 | 4단계 배포 | 로그인·권한·HTTPS·배포 (시즌 1 완결) | [YouTube](https://youtu.be/VU8ju7CpT8w) | [글](https://skshpapa80.github.io/2026/12/10/csharp-mes-10/) |
+| #11 | 시즌 2 | 작업자 기록과 감사 로그 | [YouTube](https://youtu.be/0CvRbD__Up8) | [글](https://skshpapa80.github.io/2026/12/20/csharp-mes-11/) |
 
 ## 주요 기능
 
@@ -33,6 +35,7 @@
 - **POP** — 바코드 스캔으로 투입·완료
 - **대시보드** — 작업지시 현황과 OEE(가동률 × 성능 × 품질)
 - **로그인과 권한** — 관리자/작업자, 5회 실패 시 5분 잠금, 계정 차단 즉시 반영
+- **작업자 기록 · 감사 로그** — Lot 이력에 투입자·완료자, 등록·상태 변경·로그인·계정 관리 기록 (관리자 전용 변경 기록 화면)
 - **배포** — 다른 PC 에서는 HTTPS 만 허용, 배포 스크립트, 서버 실행 중 DB 백업
 
 ## 필요한 것
@@ -50,7 +53,7 @@ MiniMes.slnx
 │  ├─ MiniMes.Contracts            서버와 화면이 주고받는 DTO, JSON 규칙
 │  ├─ MiniMes.Api                  ASP.NET Core Web API 서버 + 관리 명령(사용자, 백업)
 │  ├─ MiniMes.ApiClient            API 호출 코드 (WPF, Blazor 공용)
-│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 대시보드)
+│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 대시보드, 변경 기록)
 │  ├─ MiniMes.Wpf                  WPF 화면 (품목 관리, 공정 루트, 작업지시, Lot 관리, POP, 대시보드)
 │  └─ Shared                       Api 와 Web 이 함께 쓰는 코드 (HTTPS 강제)
 ├─ tests/
@@ -70,6 +73,7 @@ MiniMes.slnx
 | `Lots/Lot.cs` | Lot, Track-in/out, Lot 이력 | TB_LOT_HISTORY |
 | `Lots/LotIdGenerator.cs` | 규칙 기반 Lot 번호 `L261128-A-0001` | |
 | `Users/User.cs` | 사용자, 권한, 로그인 실패 잠금 | TB_USER |
+| `Audit/AuditLog.cs`, `AuditTrail.cs` | 감사 로그, 변경과 함께 기록하기 | TB_AUDIT_LOG |
 | `Abstractions/Repositories.cs` | 리포지토리 · UnitOfWork 인터페이스 | |
 
 ## 빌드와 테스트
