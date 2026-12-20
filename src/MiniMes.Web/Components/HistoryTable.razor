@@ -1,6 +1,6 @@
 <div class="scroll">
 <table class="history">
-    <thead><tr><th>순서</th><th>공정</th><th>설비</th><th>투입</th><th>완료</th><th>양품</th><th>불량</th></tr></thead>
+    <thead><tr><th>순서</th><th>공정</th><th>설비</th><th>투입</th><th>투입자</th><th>완료</th><th>완료자</th><th>양품</th><th>불량</th></tr></thead>
     <tbody>
     @foreach (var h in Items ?? [])
     {
@@ -9,7 +9,9 @@
             <td>@h.StepCode</td>
             <td>@h.EquipmentCode</td>
             <td>@Display.Time(h.TrackInDt)</td>
+            <td>@Display.User(h.TrackInUser)</td>
             <td>@Display.Time(h.TrackOutDt)</td>
+            <td>@(h.TrackOutDt == null ? "" : Display.User(h.TrackOutUser))</td>
             <td>@h.GoodQty</td>
             <td>@h.DefectQty</td>
         </tr>

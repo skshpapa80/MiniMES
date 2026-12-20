@@ -357,6 +357,40 @@ public sealed class WebTests : BunitContext
     }
 
     [Fact]
+    public async Task 변경_기록에서_누가_무엇을_했는지_본다()
+    {
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 10);
+        await _api.TrackInAsync(lot.LotId, "EQ-01");
+
+        var page = Render<AuditPage>();
+        Wait(page, "#message", "건");
+        var rows = page.FindAll("#audit tbody tr").Select(x => x.TextContent).ToList();
+        Assert.Contains(rows, x => x.Contains("manager") && x.Contains("공정 투입") && x.Contains(lot.LotId) && x.Contains("EQ-01"));
+        Assert.Contains(rows, x => x.Contains("서버 관리 명령") && x.Contains("사용자 추가"));   // 생성자의 계정 추가
+        Assert.Contains("공정 투입", rows[0]);   // 최근 것부터
+
+        page.Find("#user-filter").Change("nobody");
+        page.Find("form").Submit();
+        Wait(page, "#message", "기록이 없습니다");
+        Assert.Empty(page.FindAll("#audit tbody tr"));
+
+        var lots = Render<LotsPage>();
+        lots.WaitForElement("#lots tbody tr").Click();
+        lots.WaitForAssertion(() => Assert.Contains("manager", lots.Find("table.history tbody tr").TextContent));
+    }
+
+    [Fact]
+    public void 변경_기록은_관리자만_연다()
+    {
+        var roles = typeof(AuditPage).GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().Single().Roles;
+        Assert.Equal(nameof(UserRole.Manager), roles);
+        Assert.Equal("서버 관리 명령", Display.User(MiniMes.Core.Audit.AuditTrail.Server));
+        Assert.Equal("-", Display.User(null));   // EP11 이전 이력
+    }
+
+    [Fact]
     public void 로그인이_만료되면_안내한다()
     {
         _session.SignIn("expired", "김관리", UserRole.Manager);

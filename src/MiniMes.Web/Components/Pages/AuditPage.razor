@@ -1,0 +1,50 @@
+@page "/audit"
+@attribute [Authorize(Roles = "Manager")]
+@inherits MesPage
+@inject TimeProvider Clock
+<PageTitle>변경 기록 - Mini-MES</PageTitle>
+
+<h1>변경 기록</h1>
+<form class="actions" @onsubmit="() => RunAsync(LoadAsync)">
+    <label>날짜 <input id="date" type="date" @bind="_date" /></label>
+    <label>사용자 <input id="user-filter" maxlength="30" placeholder="전체" @bind="_user" /></label>
+    <button id="search" disabled="@Busy">조회</button>
+    <span class="muted right">최근 것부터 최대 @AuditService.MaxRows 건</span>
+</form>
+<p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
+
+<div class="scroll">
+<table id="audit">
+    <thead><tr><th>시각</th><th>사용자</th><th>작업</th><th>대상</th><th>내용</th></tr></thead>
+    <tbody>
+    @foreach (var log in _logs)
+    {
+        <tr @key="log.Id">
+            <td>@log.At.ToString("HH:mm:ss")</td>
+            <td>@Display.User(log.UserId)</td>
+            <td>@log.Action.Text()</td>
+            <td>@log.Target</td>
+            <td>@log.Detail</td>
+        </tr>
+    }
+    </tbody>
+</table>
+</div>
+
+@code {
+    private IReadOnlyList<AuditLog> _logs = [];
+    private DateTime _date;
+    private string? _user;
+
+    protected override Task OnInitializedAsync()
+    {
+        _date = Clock.GetLocalNow().Date;
+        return base.OnInitializedAsync();
+    }
+
+    protected override async Task LoadAsync()
+    {
+        _logs = await Api.GetAuditAsync(_date, _user);
+        Show(_logs.Count == 0 ? "기록이 없습니다." : $"{_logs.Count}건");
+    }
+}

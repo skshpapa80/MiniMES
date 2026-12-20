@@ -59,6 +59,11 @@ public static class Endpoints
     public static void MapDashboard(this IEndpointRouteBuilder app) =>
         app.MapGet("/api/dashboard", (DateOnly date, DashboardService s) => s.GetAsync(date.ToDateTime(TimeOnly.MinValue)));
 
+    // 조회만 있다. 기록을 고치거나 지우는 주소는 만들지 않는다.
+    public static void MapAudit(this IEndpointRouteBuilder app) =>
+        app.MapGet("/api/audit", (DateOnly date, string? user, AuditService s) =>
+            s.GetAsync(date.ToDateTime(TimeOnly.MinValue), user)).RequireAuthorization(Auth.ManagerOnly);
+
     private static WorkOrderDto ToDto(this WorkOrder x) => new(
         x.OrderNo, x.ItemCode, x.GoalQty, x.State, x.GoodQty, x.DefectQty, x.AchievementRate,
         x.CanRelease, x.CanStart, x.CanReport, x.CanComplete, x.CanClose);

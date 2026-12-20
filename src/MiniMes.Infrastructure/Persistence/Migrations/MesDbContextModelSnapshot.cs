@@ -17,6 +17,49 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
+            modelBuilder.Entity("MiniMes.Core.Audit.AuditLog", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("LOG_ID");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ACTION");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("LOG_DT");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DETAIL");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("TARGET");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("USER_ID");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.HasIndex("UserId", "At");
+
+                    b.ToTable("TB_AUDIT_LOG", (string)null);
+                });
+
             modelBuilder.Entity("MiniMes.Core.Items.Item", b =>
                 {
                     b.Property<string>("ItemCode")
@@ -173,9 +216,19 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("TRACK_IN_DT");
 
+                    b.Property<string>("TrackInUser")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("TRACK_IN_USER");
+
                     b.Property<DateTime?>("TrackOutDt")
                         .HasColumnType("TEXT")
                         .HasColumnName("TRACK_OUT_DT");
+
+                    b.Property<string>("TrackOutUser")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("TRACK_OUT_USER");
 
                     b.HasKey("Id");
 

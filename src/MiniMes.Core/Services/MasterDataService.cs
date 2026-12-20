@@ -1,4 +1,5 @@
 using MiniMes.Core.Abstractions;
+using MiniMes.Core.Audit;
 using MiniMes.Core.Common;
 using MiniMes.Core.Items;
 using MiniMes.Core.Routes;
@@ -6,7 +7,7 @@ using MiniMes.Core.Routes;
 namespace MiniMes.Core.Services;
 
 /// <summary>기준정보 조회·등록. WPF, Web API, Blazor 가 함께 사용한다.</summary>
-public class MasterDataService(IItemRepository items, IRouteRepository routes, IUnitOfWork unitOfWork)
+public class MasterDataService(IItemRepository items, IRouteRepository routes, AuditTrail audit, IUnitOfWork unitOfWork)
 {
     public Task<IReadOnlyList<Item>> GetItemsAsync() => items.ListAsync();
     public Task<IReadOnlyList<string>> GetRouteCodesAsync() => routes.ListCodesAsync();
@@ -31,6 +32,7 @@ public class MasterDataService(IItemRepository items, IRouteRepository routes, I
             throw new DomainException($"없는 공정 루트입니다: {item.RouteCode}");
 
         await items.AddAsync(item);
+        await audit.WriteAsync(AuditAction.ItemRegistered, item.ItemCode, $"{item.ItemName}, 루트 {item.RouteCode ?? "-"}");
         await unitOfWork.SaveChangesAsync();
         return item;
     }
@@ -58,6 +60,7 @@ public class MasterDataService(IItemRepository items, IRouteRepository routes, I
             throw new DomainException($"{step.RouteCode} 에 이미 {opSeq}번 공정이 있습니다.");
 
         await routes.AddAsync(step);
+        await audit.WriteAsync(AuditAction.StepRegistered, step.RouteCode, $"{step.OpSeq} {step.OpCode} {step.OpName}");
         await unitOfWork.SaveChangesAsync();
         return step;
     }

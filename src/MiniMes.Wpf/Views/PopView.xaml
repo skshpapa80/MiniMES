@@ -75,7 +75,9 @@
                 <DataGridTextColumn Header="공정" Binding="{Binding StepCode}" Width="100" />
                 <DataGridTextColumn Header="설비" Binding="{Binding EquipmentCode}" Width="110" />
                 <DataGridTextColumn Header="투입" Binding="{Binding TrackInDt, StringFormat='MM-dd HH:mm:ss'}" Width="*" />
+                <DataGridTextColumn Header="투입자" Binding="{Binding TrackInUser, TargetNullValue='-'}" Width="Auto" />
                 <DataGridTextColumn Header="완료" Binding="{Binding TrackOutDt, StringFormat='MM-dd HH:mm:ss'}" Width="*" />
+                <DataGridTextColumn Header="완료자" Binding="{Binding TrackOutUser}" Width="Auto" />
                 <DataGridTextColumn Header="양품" Binding="{Binding GoodQty}" Width="80" />
                 <DataGridTextColumn Header="불량" Binding="{Binding DefectQty}" Width="80" />
             </DataGrid.Columns>

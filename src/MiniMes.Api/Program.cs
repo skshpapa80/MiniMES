@@ -18,6 +18,7 @@ builder.Services.AddScoped<MasterDataService>();
 builder.Services.AddScoped<WorkOrderService>();
 builder.Services.AddScoped<LotService>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<AuditService>();
 builder.Services.AddSingleton<ScopedRunner>();
 builder.Services.AddMesAuth();
 
@@ -41,6 +42,7 @@ app.MapMasterData();
 app.MapWorkOrders();
 app.MapLots();
 app.MapDashboard();
+app.MapAudit();
 app.Run();
 return 0;
 

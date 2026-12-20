@@ -1,0 +1,32 @@
+namespace MiniMes.Core.Audit;
+
+public enum AuditAction
+{
+    ItemRegistered,   // 품목 등록
+    StepRegistered,   // 공정 등록
+    OrderCreated,     // 작업지시 생성
+    OrderReleased,    // 확정
+    OrderStarted,     // 작업 시작
+    OrderCompleted,   // 완료
+    OrderClosed,      // 마감
+    ResultReported,   // 실적 등록
+    LotCreated,       // Lot 생성
+    TrackIn,          // 공정 투입
+    TrackOut,         // 공정 완료
+    LoginSucceeded,   // 로그인
+    LoginFailed,      // 로그인 실패
+    UserAdded,        // 사용자 추가
+    PasswordChanged,  // 비밀번호 변경
+    UserDisabled,     // 사용자 차단
+}
+
+/// <summary>감사 로그 (TB_AUDIT_LOG) — 누가 · 언제 · 무엇을 했는지. 한 번 쓰면 바꾸지 않는다.</summary>
+public class AuditLog
+{
+    public long Id { get; init; }
+    public required DateTime At { get; init; }
+    public required string UserId { get; init; }
+    public required AuditAction Action { get; init; }
+    public required string Target { get; init; }   // 무엇을: 작업지시 번호, Lot 번호, 품목 코드 …
+    public string? Detail { get; init; }
+}

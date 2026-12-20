@@ -1,3 +1,4 @@
+using MiniMes.Core.Audit;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Routes;
@@ -47,6 +48,19 @@ public interface IUserRepository
 {
     Task<User?> FindAsync(string userId, CancellationToken ct = default);
     Task AddAsync(User user, CancellationToken ct = default);
+}
+
+public interface IAuditRepository
+{
+    /// <summary>기록을 등록만 한다. 저장은 변경과 함께 SaveChangesAsync 에서.</summary>
+    Task AddAsync(AuditLog log, CancellationToken ct = default);
+    Task<IReadOnlyList<AuditLog>> ListAsync(DateTime from, DateTime to, string? userId, int max, CancellationToken ct = default);
+}
+
+/// <summary>지금 요청한 사람. 로그인 없이 실행되면 null.</summary>
+public interface ICurrentUser
+{
+    string? UserId { get; }
 }
 
 public interface IPasswordHasher

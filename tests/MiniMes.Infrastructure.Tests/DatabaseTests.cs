@@ -117,13 +117,13 @@ public sealed class DatabaseTests : IDisposable
             await using (var db = NewDb())
             {
                 var lot = await new EfLotRepository(db).FindAsync(lotId);
-                lot!.TrackIn(seq, code, "EQ-01", Now.AddMinutes(seq));
+                lot!.TrackIn(seq, code, "EQ-01", "worker", Now.AddMinutes(seq));
                 await new EfUnitOfWork(db).SaveChangesAsync();
             }
             await using (var db = NewDb())
             {
                 var lot = await new EfLotRepository(db).FindAsync(lotId);
-                lot!.TrackOut(lot.Qty - defect, defect, Now.AddMinutes(seq + 5), seq == 30);
+                lot!.TrackOut(lot.Qty - defect, defect, "worker", Now.AddMinutes(seq + 5), seq == 30);
                 await new EfUnitOfWork(db).SaveChangesAsync();
             }
         }

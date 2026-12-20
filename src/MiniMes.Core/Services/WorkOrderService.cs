@@ -1,4 +1,5 @@
 using MiniMes.Core.Abstractions;
+using MiniMes.Core.Audit;
 using MiniMes.Core.Common;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
@@ -9,7 +10,7 @@ namespace MiniMes.Core.Services;
 /// <summary>작업지시 생성과 상태 변경.</summary>
 public class WorkOrderService(
     IWorkOrderRepository orders, IItemRepository items, ILotRepository lots,
-    IUnitOfWork unitOfWork, TimeProvider clock)
+    AuditTrail audit, IUnitOfWork unitOfWork, TimeProvider clock)
 {
     public const int MaxQty = 9_999_999;
 
@@ -38,20 +39,21 @@ public class WorkOrderService(
             GoalQty = goalQty,
         };
         await orders.AddAsync(order);
+        await audit.WriteAsync(AuditAction.OrderCreated, order.OrderNo, $"{itemCode}, 목표 {goalQty}");
         await unitOfWork.SaveChangesAsync();
         return order;
     }
 
     // seen = 사용자가 화면에서 보고 있던 작업지시
-    public Task<WorkOrder> ReleaseAsync(OrderSnapshot seen) => ChangeAsync(seen, x => x.Release());
-    public Task<WorkOrder> StartAsync(OrderSnapshot seen) => ChangeAsync(seen, x => x.Start(Now));
-    public Task<WorkOrder> CloseAsync(OrderSnapshot seen) => ChangeAsync(seen, x => x.Close());
+    public Task<WorkOrder> ReleaseAsync(OrderSnapshot seen) => ChangeAsync(seen, AuditAction.OrderReleased, x => x.Release());
+    public Task<WorkOrder> StartAsync(OrderSnapshot seen) => ChangeAsync(seen, AuditAction.OrderStarted, x => x.Start(Now));
+    public Task<WorkOrder> CloseAsync(OrderSnapshot seen) => ChangeAsync(seen, AuditAction.OrderClosed, x => x.Close());
 
     public async Task<WorkOrder> CompleteAsync(OrderSnapshot seen)
     {
         var open = (await lots.ListByOrderAsync(seen.OrderNo)).FirstOrDefault(x => x.Status != LotStatus.Finished);
         if (open != null) throw new DomainException($"아직 끝나지 않은 Lot이 있습니다: {open.LotId}");
-        return await ChangeAsync(seen, x => x.Complete(Now));
+        return await ChangeAsync(seen, AuditAction.OrderCompleted, x => x.Complete(Now));
     }
 
     public async Task<WorkOrder> ReportAsync(OrderSnapshot seen, int good, int defect)
@@ -60,17 +62,20 @@ public class WorkOrderService(
         if (good == 0 && defect == 0) throw new DomainException("양품이나 불량 수량을 입력하세요.");
         if ((await lots.ListByOrderAsync(seen.OrderNo)).Count > 0)
             throw new DomainException("Lot이 있는 작업지시는 POP에서 실적이 등록됩니다.");
-        return await ChangeAsync(seen, x => x.ReportResult(good, defect));
+        return await ChangeAsync(seen, AuditAction.ResultReported, x => x.ReportResult(good, defect),
+            $"양품 {good}, 불량 {defect}");
     }
 
-    /// <summary>최신 상태를 읽고 → 규칙에 따라 바꾸고 → 저장한다.</summary>
-    private async Task<WorkOrder> ChangeAsync(OrderSnapshot seen, Action<WorkOrder> change)
+    /// <summary>최신 상태를 읽고 → 규칙에 따라 바꾸고 → 기록과 함께 저장한다.</summary>
+    private async Task<WorkOrder> ChangeAsync(
+        OrderSnapshot seen, AuditAction action, Action<WorkOrder> change, string? detail = null)
     {
         var order = await orders.FindAsync(seen.OrderNo)
                     ?? throw new DomainException($"없는 작업지시입니다: {seen.OrderNo}");
         if (order.State != seen.State)
             throw new DomainException("다른 단말에서 먼저 변경했습니다. 최신 내용을 확인하세요.");
         change(order);
+        await audit.WriteAsync(action, order.OrderNo, detail ?? $"{seen.State} → {order.State}");
         await unitOfWork.SaveChangesAsync();
         return order;
     }

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MiniMes.Core.Audit;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Routes;
@@ -14,6 +15,7 @@ public class MesDbContext(DbContextOptions<MesDbContext> options) : DbContext(op
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
     public DbSet<Lot> Lots => Set<Lot>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

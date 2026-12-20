@@ -7,6 +7,9 @@
         <NavLink href="lots">Lot 관리</NavLink>
         <NavLink href="pop">POP</NavLink>
         <NavLink href="dashboard">대시보드</NavLink>
+        <AuthorizeView Roles="Manager">
+            <NavLink href="audit">변경 기록</NavLink>
+        </AuthorizeView>
         <AuthorizeView>
             <form class="user" method="post" action="logout">
                 <span id="user">@context.User.Identity?.Name (@(context.User.IsInRole("Manager") ? "관리자" : "작업자"))</span>

@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MiniMes.ApiClient;
 using MiniMes.Contracts;
 using MiniMes.Core.Abstractions;
+using MiniMes.Core.Audit;
 using MiniMes.Core.Items;
 using MiniMes.Core.Common;
 using MiniMes.Core.Services;
@@ -233,11 +234,13 @@ public sealed class ApiTests : IDisposable
     private static readonly (string Url, string Json)[] WorkerPosts =
         [("/api/lots/A/track-in", """{"equipment":null}"""), ("/api/lots/A/track-out", """{"defect":0}""")];
 
+    private static readonly string[] ManagerGets = ["/api/audit?date=2026-11-30"];
+
     [Fact]
     public async Task 로그인하지_않으면_모든_주소가_막힌다()
     {
         var anonymous = _factory.CreateClient();
-        foreach (var url in GetUrls)
+        foreach (var url in GetUrls.Concat(ManagerGets))
             Assert.True((await anonymous.GetAsync(url)).StatusCode == HttpStatusCode.Unauthorized, url);
         foreach (var (url, json) in ManagerPosts.Concat(WorkerPosts))
             Assert.True((await anonymous.PostAsync(url, new StringContent(json, Encoding.UTF8, "application/json"))).StatusCode == HttpStatusCode.Unauthorized, url);
@@ -248,7 +251,7 @@ public sealed class ApiTests : IDisposable
     {
         var mapped = _factory.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints
             .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>().Count(x => x.RoutePattern.RawText!.StartsWith("/api"));
-        Assert.Equal(GetUrls.Length + ManagerPosts.Length + WorkerPosts.Length + 1, mapped);   // + 로그인
+        Assert.Equal(GetUrls.Length + ManagerGets.Length + ManagerPosts.Length + WorkerPosts.Length + 1, mapped);   // + 로그인
     }
 
     [Fact]
@@ -258,6 +261,8 @@ public sealed class ApiTests : IDisposable
         await LoginAsync(_factory, http, "worker");
         foreach (var (url, json) in ManagerPosts)
             Assert.True((await http.PostAsync(url, new StringContent(json, Encoding.UTF8, "application/json"))).StatusCode == HttpStatusCode.Forbidden, url);
+        foreach (var url in ManagerGets)
+            Assert.True((await http.GetAsync(url)).StatusCode == HttpStatusCode.Forbidden, url);
         foreach (var (url, json) in WorkerPosts)   // 권한은 통과하고, 없는 Lot 이라 400
             Assert.True((await http.PostAsync(url, new StringContent(json, Encoding.UTF8, "application/json"))).StatusCode == HttpStatusCode.BadRequest, url);
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/orders")).StatusCode);
@@ -343,6 +348,102 @@ public sealed class ApiTests : IDisposable
     {
         await Assert.ThrowsAsync<DomainException>(() => _factory.Services.GetRequiredService<ScopedRunner>()
             .RunAsync<UserService, User>(s => s.AddAsync(id, "이름", UserRole.Operator, password)));
+    }
+
+    // ------------------------------------------------------------ 작업자 기록과 감사 로그 (EP11)
+
+    private DateTime Today => _clock.GetLocalNow().DateTime;
+
+    private async Task<string> DumpAuditAsync()
+    {
+        SqliteConnection.ClearAllPools();
+        await using var c = new SqliteConnection($"Data Source={_db}");
+        await c.OpenAsync();
+        await using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT ifnull(group_concat(USER_ID || ACTION || TARGET || ifnull(DETAIL, ''), '|'), '') FROM TB_AUDIT_LOG";
+        return (string)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    [Fact]
+    public async Task 누가_무엇을_했는지_기록된다()
+    {
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 10);
+
+        var workerHttp = _factory.CreateClient();
+        var worker = await LoginAsync(_factory, workerHttp, "worker");
+        await worker.TrackInAsync(lot.LotId, null);
+        var info = await worker.TrackOutAsync(lot.LotId, 1);
+
+        var history = info.Lot.Histories.Single();
+        Assert.Equal(("worker", "worker"), (history.TrackInUser, history.TrackOutUser));
+
+        var logs = await _api.GetAuditAsync(Today);
+        string Who(AuditAction action, string target) => logs.Single(x => x.Action == action && x.Target == target).UserId;
+        Assert.Equal("manager", Who(AuditAction.OrderCreated, order.OrderNo));
+        Assert.Equal("manager", Who(AuditAction.OrderStarted, order.OrderNo));
+        Assert.Equal("manager", Who(AuditAction.LotCreated, lot.LotId));
+        Assert.Equal("worker", Who(AuditAction.TrackIn, lot.LotId));
+        Assert.Equal("worker", Who(AuditAction.TrackOut, lot.LotId));
+        Assert.Contains("불량 1", logs.Single(x => x.Action == AuditAction.TrackOut).Detail);
+        Assert.Equal("Released → InProgress", logs.Single(x => x.Action == AuditAction.OrderStarted).Detail);
+        Assert.Equal(AuditAction.TrackOut, logs[0].Action);   // 최근 것부터
+
+        Assert.All(await _api.GetAuditAsync(Today, " WORKER "), x => Assert.Equal("worker", x.UserId));
+        Assert.Empty(await _api.GetAuditAsync(Today.AddDays(-1)));
+    }
+
+    [Fact]
+    public async Task 거부되거나_저장에_실패한_변경은_기록되지_않는다()
+    {
+        var seen = await _api.CreateOrderAsync("FG-100", 10);
+        await _api.ReleaseAsync(seen);
+        await Assert.ThrowsAsync<ApiException>(() => _api.ReleaseAsync(seen));   // 보던 상태가 다름
+        await Assert.ThrowsAsync<ApiException>(() => _api.CreateOrderAsync("RM-PCB", 10));   // 규칙 위반
+
+        // 같은 Lot 을 동시에 완료: 한쪽은 저장 단계에서 거부되고, 그쪽 기록도 함께 취소된다
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 10);
+        await _api.TrackInAsync(lot.LotId, null);
+        await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
+        {
+            try { await _api.TrackOutAsync(lot.LotId, 0); } catch (ApiException) { }
+        }));
+
+        var logs = await _api.GetAuditAsync(Today);
+        Assert.Single(logs, x => x.Action == AuditAction.OrderReleased && x.Target == seen.OrderNo);
+        Assert.Single(logs, x => x.Action == AuditAction.TrackOut);
+        Assert.Equal(2, logs.Count(x => x.Action == AuditAction.OrderCreated));
+    }
+
+    [Fact]
+    public async Task 로그인_실패는_남기되_비밀번호와_없는_아이디는_남기지_않는다()
+    {
+        await TryLoginAsync("manager", "typed-wrong-secret");
+        await TryLoginAsync("nobody-typed-id", "another-secret");
+
+        var log = (await _api.GetAuditAsync(Today)).First(x => x.Action == AuditAction.LoginFailed);
+        Assert.Equal(("manager", "비밀번호 오류 1회"), (log.UserId, log.Detail));
+
+        var dump = await DumpAuditAsync();
+        Assert.Contains("LoginSucceeded", dump);
+        foreach (var secret in new[] { "typed-wrong-secret", "another-secret", "nobody-typed-id", _password })
+            Assert.DoesNotContain(secret, dump);
+    }
+
+    [Fact]
+    public async Task 관리_명령은_서버로_기록하고_기록은_고칠_수_없다()
+    {
+        await _factory.Services.GetRequiredService<ScopedRunner>().RunAsync<UserService, int>(async s =>
+        {
+            await s.DisableAsync("worker");
+            return 0;
+        });
+        var log = (await _api.GetAuditAsync(Today)).First(x => x.Action == AuditAction.UserDisabled);
+        Assert.Equal((AuditTrail.Server, "worker"), (log.UserId, log.Target));
+
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await _http.DeleteAsync("/api/audit")).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await PostRawAsync("/api/audit", "{}")).StatusCode);
     }
 
     [Theory]

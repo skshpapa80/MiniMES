@@ -1,4 +1,5 @@
 using MiniMes.Core.Abstractions;
+using MiniMes.Core.Audit;
 using MiniMes.Core.Common;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
@@ -13,7 +14,7 @@ public record LotInfo(Lot Lot, Item Product, RouteStep? Current, RouteStep? Next
 /// <summary>Lot 생성, 공정 투입(Track-in)과 완료(Track-out).</summary>
 public class LotService(
     ILotRepository lots, IWorkOrderRepository orders, IItemRepository items,
-    IRouteRepository routes, IUnitOfWork unitOfWork, TimeProvider clock)
+    IRouteRepository routes, AuditTrail audit, IUnitOfWork unitOfWork, TimeProvider clock)
 {
     private DateTime Now => clock.GetLocalNow().DateTime;
 
@@ -43,6 +44,7 @@ public class LotService(
             Qty = qty,
         };
         await lots.AddAsync(lot);
+        await audit.WriteAsync(AuditAction.LotCreated, lot.LotId, $"{orderNo}, 수량 {qty}");
         await unitOfWork.SaveChangesAsync();
         return lot;
     }
@@ -66,7 +68,8 @@ public class LotService(
 
         var eqp = string.IsNullOrWhiteSpace(equipment) ? step.EquipmentCode : equipment.Trim().ToUpperInvariant();
         if (eqp?.Length > 30) throw new DomainException("설비 코드는 30자 이하로 입력하세요.");
-        lot.TrackIn(step.OpSeq, step.OpCode, eqp, Now);
+        lot.TrackIn(step.OpSeq, step.OpCode, eqp, audit.UserId, Now);
+        await audit.WriteAsync(AuditAction.TrackIn, lot.LotId, $"{step.OpSeq} {step.OpCode}, 설비 {eqp ?? "-"}");
         await unitOfWork.SaveChangesAsync();
         return await GetInfoAsync(lot);
     }
@@ -80,7 +83,8 @@ public class LotService(
 
         var good = lot.Qty - defect;
         var isLast = info.Next == null;
-        lot.TrackOut(good, defect, Now, isLast);
+        lot.TrackOut(good, defect, audit.UserId, Now, isLast);
+        await audit.WriteAsync(AuditAction.TrackOut, lot.LotId, $"{lot.CurrentOpSeq} 공정, 양품 {good}, 불량 {defect}");
 
         // 불량은 공정마다, 양품은 마지막 공정에서만 작업지시 실적에 더한다.
         var order = await GetRunningOrderAsync(lot.OrderNo);

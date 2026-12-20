@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using MiniMes.Contracts;
+using MiniMes.Core.Audit;
 using MiniMes.Core.Items;
 using MiniMes.Core.Routes;
 using MiniMes.Core.Services;
@@ -67,6 +68,11 @@ public class MesApiClient(HttpClient http, ApiSession? session = null)
     // 대시보드
     public Task<DashboardData> GetDashboardAsync(DateTime date) =>
         GetAsync<DashboardData>($"api/dashboard?date={date:yyyy-MM-dd}");
+
+    // 감사 로그 (관리자)
+    public Task<IReadOnlyList<AuditLog>> GetAuditAsync(DateTime date, string? userId = null) =>
+        GetAsync<IReadOnlyList<AuditLog>>($"api/audit?date={date:yyyy-MM-dd}"
+            + (string.IsNullOrWhiteSpace(userId) ? "" : $"&user={Uri.EscapeDataString(userId.Trim())}"));
 
     private Task<WorkOrderDto> ChangeAsync(WorkOrderDto seen, string action) =>
         PostAsync<WorkOrderDto>($"api/orders/{Uri.EscapeDataString(seen.OrderNo)}/{action}",

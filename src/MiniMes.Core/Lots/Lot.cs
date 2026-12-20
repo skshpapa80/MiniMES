@@ -21,6 +21,8 @@ public class LotHistory
     public DateTime? TrackOutDt { get; set; }
     public int GoodQty { get; set; }
     public int DefectQty { get; set; }
+    public string? TrackInUser { get; init; }    // 투입한 사람 (EP11 이전 이력은 비어 있음)
+    public string? TrackOutUser { get; set; }    // 완료한 사람
 }
 
 /// <summary>생산 Lot — 작업지시에 따라 현장에 투입되는 단위</summary>
@@ -37,7 +39,7 @@ public class Lot
     public IReadOnlyList<LotHistory> Histories => _histories;
 
     /// <summary>공정 투입</summary>
-    public LotHistory TrackIn(int opSeq, string stepCode, string? equipment, DateTime now)
+    public LotHistory TrackIn(int opSeq, string stepCode, string? equipment, string userId, DateTime now)
     {
         if (Status != LotStatus.Waiting)
             throw new DomainException($"Lot {LotId} 는 대기 상태가 아닙니다. (현재: {Status})");
@@ -47,7 +49,7 @@ public class Lot
         var history = new LotHistory
         {
             LotId = LotId, OpSeq = opSeq, StepCode = stepCode,
-            EquipmentCode = equipment, TrackInDt = now,
+            EquipmentCode = equipment, TrackInDt = now, TrackInUser = userId,
         };
         _histories.Add(history);
         CurrentOpSeq = opSeq;
@@ -56,7 +58,7 @@ public class Lot
     }
 
     /// <summary>공정 완료 — 양품만 다음 공정으로 넘어간다.</summary>
-    public void TrackOut(int good, int defect, DateTime now, bool isLastStep)
+    public void TrackOut(int good, int defect, string userId, DateTime now, bool isLastStep)
     {
         if (Status != LotStatus.Running)
             throw new DomainException($"Lot {LotId} 는 진행 중이 아닙니다.");
@@ -67,6 +69,7 @@ public class Lot
         current.TrackOutDt = now;
         current.GoodQty = good;
         current.DefectQty = defect;
+        current.TrackOutUser = userId;
 
         Qty = good;
         Status = isLastStep || good == 0 ? LotStatus.Finished : LotStatus.Waiting;

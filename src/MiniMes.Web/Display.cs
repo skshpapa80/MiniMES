@@ -1,3 +1,4 @@
+using MiniMes.Core.Audit;
 using MiniMes.Core.Lots;
 using MiniMes.Core.WorkOrders;
 
@@ -27,5 +28,34 @@ public static class Display
         LotStatus.Running => "진행",
         LotStatus.Finished => "종료",
         _ => "",
+    };
+
+    /// <summary>EP11 이전 이력은 작업자가 비어 있다.</summary>
+    public static string User(string? userId) => userId switch
+    {
+        null => "-",
+        AuditTrail.Server => "서버 관리 명령",
+        _ => userId,
+    };
+
+    public static string Text(this AuditAction action) => action switch
+    {
+        AuditAction.ItemRegistered => "품목 등록",
+        AuditAction.StepRegistered => "공정 등록",
+        AuditAction.OrderCreated => "작업지시 생성",
+        AuditAction.OrderReleased => "확정",
+        AuditAction.OrderStarted => "작업 시작",
+        AuditAction.OrderCompleted => "완료",
+        AuditAction.OrderClosed => "마감",
+        AuditAction.ResultReported => "실적 등록",
+        AuditAction.LotCreated => "Lot 생성",
+        AuditAction.TrackIn => "공정 투입",
+        AuditAction.TrackOut => "공정 완료",
+        AuditAction.LoginSucceeded => "로그인",
+        AuditAction.LoginFailed => "로그인 실패",
+        AuditAction.UserAdded => "사용자 추가",
+        AuditAction.PasswordChanged => "비밀번호 변경",
+        AuditAction.UserDisabled => "사용자 차단",
+        _ => action.ToString(),
     };
 }

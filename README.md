@@ -57,8 +57,8 @@ MiniMes.slnx
 │  ├─ MiniMes.Core.Tests           도메인·OEE 단위 테스트 15개
 │  ├─ MiniMes.Infrastructure.Tests SQLite 메모리 DB 테스트 8개
 │  ├─ MiniMes.Wpf.Tests            ViewModel 테스트 60개 (API 서버를 메모리에 띄워 HTTP 로 연결)
-│  ├─ MiniMes.Api.Tests            API·권한 테스트 35개
-│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 22개 (bUnit)
+│  ├─ MiniMes.Api.Tests            API·권한·감사 로그 테스트 39개
+│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 24개 (bUnit)
 └─ deploy/                         배포 스크립트와 안내
 ```
 

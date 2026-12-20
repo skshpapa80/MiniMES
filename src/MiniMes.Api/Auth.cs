@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using MiniMes.Contracts;
 using MiniMes.Core.Abstractions;
+using MiniMes.Core.Audit;
 using MiniMes.Core.Services;
 using MiniMes.Core.Users;
 
@@ -20,6 +21,9 @@ public static class Auth
     {
         services.AddSingleton<IPasswordHasher, AspPasswordHasher>();
         services.AddScoped<UserService>();
+        services.AddHttpContextAccessor();
+        services.AddScoped<ICurrentUser, HttpCurrentUser>();
+        services.AddScoped<AuditTrail>();
         services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken();
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
@@ -67,6 +71,12 @@ public static class Auth
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity),
             new AuthenticationProperties { ExpiresUtc = clock.GetUtcNow() + Lifetime }, $"{scheme}:AccessToken");
         return options.Get(scheme).BearerTokenProtector.Protect(ticket);   // 서버 키로 암호화
+    }
+
+    /// <summary>토큰에 담긴 아이디. 위의 검사를 통과한 요청에만 값이 있다.</summary>
+    private sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
+    {
+        public string? UserId => accessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
     }
 
     /// <summary>ASP.NET Core 의 비밀번호 해시(PBKDF2)를 사용한다.</summary>

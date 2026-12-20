@@ -70,10 +70,10 @@ public class LotTests
         RouteStep? step = Route.NextOf(0);
         while (step != null)
         {
-            lot.TrackIn(step.OpSeq, step.OpCode, "EQ-01", Now);
+            lot.TrackIn(step.OpSeq, step.OpCode, "EQ-01", "worker", Now);
             var defect = step.OpCode == "ASSY" ? 2 : 0;
             var isLast = Route.NextOf(step.OpSeq) == null;
-            lot.TrackOut(lot.Qty - defect, defect, Now.AddMinutes(30), isLast);
+            lot.TrackOut(lot.Qty - defect, defect, "worker", Now.AddMinutes(30), isLast);
             step = Route.NextOf(step.OpSeq);
         }
 
@@ -86,15 +86,15 @@ public class LotTests
     public void 진행_중인_Lot은_다시_투입할_수_없다()
     {
         var lot = NewLot();
-        lot.TrackIn(10, "SMT", null, Now);
-        Assert.Throws<DomainException>(() => lot.TrackIn(20, "ASSY", null, Now));
+        lot.TrackIn(10, "SMT", null, "worker", Now);
+        Assert.Throws<DomainException>(() => lot.TrackIn(20, "ASSY", null, "worker", Now));
     }
 
     [Fact]
     public void 양품과_불량_합이_Lot_수량과_다르면_완료할_수_없다()
     {
         var lot = NewLot();
-        lot.TrackIn(10, "SMT", null, Now);
-        Assert.Throws<DomainException>(() => lot.TrackOut(40, 5, Now, isLastStep: false));
+        lot.TrackIn(10, "SMT", null, "worker", Now);
+        Assert.Throws<DomainException>(() => lot.TrackOut(40, 5, "worker", Now, isLastStep: false));
     }
 }

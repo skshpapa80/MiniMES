@@ -18,6 +18,7 @@ public static class WebSession
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
         {
             o.LoginPath = "/login";
+            o.AccessDeniedPath = "/denied";             // 로그인은 했지만 권한이 없는 화면
             o.ExpireTimeSpan = TimeSpan.FromHours(8);   // API 토큰과 같은 시간
             o.SlidingExpiration = false;
             o.Cookie.Name = "minimes";
