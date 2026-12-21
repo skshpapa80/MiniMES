@@ -50,6 +50,8 @@ internal class LotConfiguration : IEntityTypeConfiguration<Lot>
 
         // Histories 는 읽기 전용이므로 EF 는 _histories 필드에 직접 채운다.
         b.Navigation(x => x.Histories).UsePropertyAccessMode(PropertyAccessMode.Field);
+        b.HasMany(x => x.Materials).WithOne().HasForeignKey(m => m.LotId).OnDelete(DeleteBehavior.Restrict);
+        b.Navigation(x => x.Materials).UsePropertyAccessMode(PropertyAccessMode.Field);
 
         b.Property(x => x.Status).IsConcurrencyToken();
         b.Property(x => x.CurrentOpSeq).IsConcurrencyToken();

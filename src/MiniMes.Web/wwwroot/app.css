@@ -76,6 +76,12 @@ nav .user button:hover { background: #1e293b; }
 .login small { color: #0284c7; font-size: 14px; }
 .login label { display: block; margin-top: 12px; color: #475569; font-weight: 600; }
 .login input { display: block; width: 100%; margin-top: 4px; }
+.needs { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 14px; padding: 14px 20px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; font-size: 18px; }
+.needs span { color: #92400e; }
+.needs input { width: 360px; font-size: 18px; }
+.material-list { margin-top: 14px; }
+table.materials a { color: #0284c7; }
+aside button.primary + h2 { margin-top: 28px; }
 
 /* 휴대폰과 태블릿 */
 @media (max-width: 900px) {

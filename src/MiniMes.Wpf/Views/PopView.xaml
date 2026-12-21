@@ -56,6 +56,14 @@
             </Grid>
         </Border>
 
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+            <TextBlock Text="{Binding Needs}" FontSize="18" FontWeight="Bold" Foreground="#92400E" VerticalAlignment="Center"
+                       Margin="0,0,14,0" AutomationProperties.AutomationId="Needs" />
+            <TextBlock Text="원자재 Lot" FontSize="18" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBox Text="{Binding Materials, UpdateSourceTrigger=PropertyChanged}" Width="360" FontSize="20" VerticalContentAlignment="Center"
+                     AutomationProperties.AutomationId="Materials" />
+        </StackPanel>
+
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,16">
             <TextBlock Text="설비" FontSize="18" VerticalAlignment="Center" Margin="0,0,8,0" />
             <TextBox Text="{Binding Equipment, UpdateSourceTrigger=PropertyChanged}" Width="130" FontSize="20" MaxLength="30" VerticalContentAlignment="Center"
@@ -68,6 +76,16 @@
             <Button Content="완료" Command="{Binding TrackOutCommand}" Style="{StaticResource Action}" FontSize="22"
                     Padding="36,12" Margin="14,0,0,0" AutomationProperties.AutomationId="TrackOut" />
         </StackPanel>
+
+        <DataGrid DockPanel.Dock="Bottom" ItemsSource="{Binding Info.Lot.Materials}" FontSize="16" MaxHeight="150" Margin="0,12,0,0"
+                  AutomationProperties.AutomationId="MaterialGrid">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="공정" Binding="{Binding OpSeq}" Width="80" />
+                <DataGridTextColumn Header="원자재 Lot" Binding="{Binding MaterialLotId}" Width="*" />
+                <DataGridTextColumn Header="품목" Binding="{Binding ItemCode}" Width="*" />
+                <DataGridTextColumn Header="수량" Binding="{Binding Qty}" Width="100" />
+            </DataGrid.Columns>
+        </DataGrid>
 
         <DataGrid ItemsSource="{Binding Info.Lot.Histories}" FontSize="16" AutomationProperties.AutomationId="HistoryGrid">
             <DataGrid.Columns>

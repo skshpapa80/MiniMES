@@ -18,6 +18,8 @@ public static class DependencyInjection
         services.AddScoped<ILotRepository, EfLotRepository>();
         services.AddScoped<IUserRepository, EfUserRepository>();
         services.AddScoped<IAuditRepository, EfAuditRepository>();
+        services.AddScoped<IBomRepository, EfBomRepository>();
+        services.AddScoped<IMaterialLotRepository, EfMaterialLotRepository>();
         services.AddScoped<EfUnitOfWork>();
         services.AddScoped<IUnitOfWork, DuplicateAwareUnitOfWork>();
         return services;

@@ -1,4 +1,5 @@
 using MiniMes.Core.Common;
+using MiniMes.Core.Materials;
 
 namespace MiniMes.Core.Lots;
 
@@ -29,6 +30,7 @@ public class LotHistory
 public class Lot
 {
     private readonly List<LotHistory> _histories = [];
+    private readonly List<LotMaterial> _materials = [];
 
     public required string LotId { get; init; }      // PK (규칙 기반 코드)
     public required string OrderNo { get; init; }
@@ -37,9 +39,11 @@ public class Lot
     public LotStatus Status { get; private set; } = LotStatus.Waiting;
     public int CurrentOpSeq { get; private set; }
     public IReadOnlyList<LotHistory> Histories => _histories;
+    public IReadOnlyList<LotMaterial> Materials => _materials;   // 공정마다 들어간 원자재 Lot (EP12)
 
-    /// <summary>공정 투입</summary>
-    public LotHistory TrackIn(int opSeq, string stepCode, string? equipment, string userId, DateTime now)
+    /// <summary>공정 투입 — 원자재가 들어가는 공정이면 쓴 원자재 Lot 도 함께 남긴다.</summary>
+    public LotHistory TrackIn(int opSeq, string stepCode, string? equipment, string userId, DateTime now,
+        IReadOnlyList<MaterialUse>? materials = null)
     {
         if (Status != LotStatus.Waiting)
             throw new DomainException($"Lot {LotId} 는 대기 상태가 아닙니다. (현재: {Status})");
@@ -52,6 +56,15 @@ public class Lot
             EquipmentCode = equipment, TrackInDt = now, TrackInUser = userId,
         };
         _histories.Add(history);
+        foreach (var use in materials ?? [])
+        {
+            use.Lot.Consume(use.Qty);
+            _materials.Add(new LotMaterial
+            {
+                LotId = LotId, OpSeq = opSeq, MaterialLotId = use.Lot.MaterialLotId,
+                ItemCode = use.Lot.ItemCode, Qty = use.Qty,
+            });
+        }
         CurrentOpSeq = opSeq;
         Status = LotStatus.Running;
         return history;

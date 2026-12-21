@@ -1,6 +1,8 @@
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
+using MiniMes.Core.Materials;
 using MiniMes.Core.Routes;
+using MiniMes.Core.Services;
 using MiniMes.Core.Users;
 using MiniMes.Core.WorkOrders;
 
@@ -17,9 +19,15 @@ public record WorkOrderDto(
 
 public record LotDto(
     string LotId, string OrderNo, string ItemCode, int Qty,
-    LotStatus Status, int CurrentOpSeq, IReadOnlyList<LotHistory> Histories);
+    LotStatus Status, int CurrentOpSeq, IReadOnlyList<LotHistory> Histories, IReadOnlyList<LotMaterial> Materials);
 
-public record LotInfoDto(LotDto Lot, Item Product, RouteStep? Current, RouteStep? Next);
+public record LotInfoDto(LotDto Lot, Item Product, RouteStep? Current, RouteStep? Next, IReadOnlyList<MaterialNeed> Needs);
+
+public record MaterialLotDto(
+    string MaterialLotId, string ItemCode, string? SupplierLot, int ReceivedQty, int RemainingQty, DateTime ReceivedAt);
+
+/// <summary>원자재 Lot 과, 그 Lot 이 들어간 제품 Lot 목록 (정방향 추적)</summary>
+public record MaterialTraceDto(MaterialLotDto Material, IReadOnlyList<MaterialUsage> Usages);
 
 public record LoginRequest(string UserId, string Password);
 
@@ -41,6 +49,10 @@ public record ReportRequest(WorkOrderState SeenState, int Good, int Defect);
 
 public record CreateLotRequest(string OrderNo, string LineCode, int Qty);
 
-public record TrackInRequest(string? Equipment);
+public record TrackInRequest(string? Equipment, IReadOnlyList<string>? Materials = null);
+
+public record RegisterBomRequest(int OpSeq, string ChildCode, int QtyPer);
+
+public record ReceiveMaterialRequest(string ItemCode, int Qty, string? SupplierLot);
 
 public record TrackOutRequest(int Defect);

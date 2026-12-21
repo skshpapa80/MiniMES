@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using MiniMes.Contracts;
 using MiniMes.Core.Audit;
+using MiniMes.Core.Materials;
 using MiniMes.Core.Items;
 using MiniMes.Core.Routes;
 using MiniMes.Core.Services;
@@ -60,14 +61,31 @@ public class MesApiClient(HttpClient http, ApiSession? session = null)
         PostAsync<LotDto>("api/lots", new CreateLotRequest(orderNo, lineCode, qty));
     public Task<LotInfoDto> ScanAsync(string barcode) =>
         GetAsync<LotInfoDto>($"api/lots/scan?barcode={Uri.EscapeDataString(barcode)}");
-    public Task<LotInfoDto> TrackInAsync(string lotId, string? equipment) =>
-        PostAsync<LotInfoDto>($"api/lots/{Uri.EscapeDataString(lotId)}/track-in", new TrackInRequest(equipment));
+    public Task<LotInfoDto> TrackInAsync(string lotId, string? equipment, IReadOnlyList<string>? materials = null) =>
+        PostAsync<LotInfoDto>($"api/lots/{Uri.EscapeDataString(lotId)}/track-in", new TrackInRequest(equipment, materials));
     public Task<LotInfoDto> TrackOutAsync(string lotId, int defect) =>
         PostAsync<LotInfoDto>($"api/lots/{Uri.EscapeDataString(lotId)}/track-out", new TrackOutRequest(defect));
 
     // 대시보드
     public Task<DashboardData> GetDashboardAsync(DateTime date) =>
         GetAsync<DashboardData>($"api/dashboard?date={date:yyyy-MM-dd}");
+
+    // BOM · 원자재 (EP12)
+    public Task<IReadOnlyList<BomLine>> GetBomAsync(string itemCode) =>
+        GetAsync<IReadOnlyList<BomLine>>($"api/items/{Uri.EscapeDataString(itemCode)}/bom");
+
+    public Task<BomLine> RegisterBomLineAsync(string itemCode, int opSeq, string childCode, int qtyPer) =>
+        PostAsync<BomLine>($"api/items/{Uri.EscapeDataString(itemCode)}/bom", new RegisterBomRequest(opSeq, childCode, qtyPer));
+
+    public Task<IReadOnlyList<MaterialLotDto>> GetMaterialLotsAsync(string? itemCode = null) =>
+        GetAsync<IReadOnlyList<MaterialLotDto>>("api/materials"
+            + (string.IsNullOrWhiteSpace(itemCode) ? "" : $"?item={Uri.EscapeDataString(itemCode.Trim())}"));
+
+    public Task<MaterialLotDto> ReceiveMaterialAsync(string itemCode, int qty, string? supplierLot) =>
+        PostAsync<MaterialLotDto>("api/materials", new ReceiveMaterialRequest(itemCode, qty, supplierLot));
+
+    public Task<MaterialTraceDto> TraceMaterialAsync(string materialLotId) =>
+        GetAsync<MaterialTraceDto>($"api/materials/{Uri.EscapeDataString(materialLotId.Trim())}/trace");
 
     // 감사 로그 (관리자)
     public Task<IReadOnlyList<AuditLog>> GetAuditAsync(DateTime date, string? userId = null) =>

@@ -238,6 +238,114 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
                     b.ToTable("TB_LOT_HISTORY", (string)null);
                 });
 
+            modelBuilder.Entity("MiniMes.Core.Materials.BomLine", b =>
+                {
+                    b.Property<string>("ParentCode")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PARENT_ITEM_CD");
+
+                    b.Property<int>("OpSeq")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("OP_SEQ");
+
+                    b.Property<string>("ChildCode")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("CHILD_ITEM_CD");
+
+                    b.Property<int>("QtyPer")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("QTY_PER");
+
+                    b.HasKey("ParentCode", "OpSeq", "ChildCode");
+
+                    b.HasIndex("ChildCode");
+
+                    b.ToTable("TB_BOM", (string)null);
+                });
+
+            modelBuilder.Entity("MiniMes.Core.Materials.LotMaterial", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("LOT_MAT_ID");
+
+                    b.Property<string>("ItemCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ITEM_CD");
+
+                    b.Property<string>("LotId")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("LOT_ID");
+
+                    b.Property<string>("MaterialLotId")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("MAT_LOT_ID");
+
+                    b.Property<int>("OpSeq")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("OP_SEQ");
+
+                    b.Property<int>("Qty")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("QTY");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaterialLotId");
+
+                    b.HasIndex("LotId", "OpSeq", "MaterialLotId")
+                        .IsUnique();
+
+                    b.ToTable("TB_LOT_MATERIAL", (string)null);
+                });
+
+            modelBuilder.Entity("MiniMes.Core.Materials.MaterialLot", b =>
+                {
+                    b.Property<string>("MaterialLotId")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("MAT_LOT_ID");
+
+                    b.Property<string>("ItemCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ITEM_CD");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("RECEIVED_DT");
+
+                    b.Property<int>("ReceivedQty")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("RECEIVED_QTY");
+
+                    b.Property<int>("RemainingQty")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("REMAIN_QTY");
+
+                    b.Property<string>("SupplierLot")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("SUPPLIER_LOT");
+
+                    b.HasKey("MaterialLotId");
+
+                    b.HasIndex("ItemCode");
+
+                    b.ToTable("TB_MATERIAL_LOT", (string)null);
+                });
+
             modelBuilder.Entity("MiniMes.Core.Routes.RouteStep", b =>
                 {
                     b.Property<string>("RouteCode")
@@ -437,6 +545,45 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MiniMes.Core.Materials.BomLine", b =>
+                {
+                    b.HasOne("MiniMes.Core.Items.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ChildCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MiniMes.Core.Items.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ParentCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MiniMes.Core.Materials.LotMaterial", b =>
+                {
+                    b.HasOne("MiniMes.Core.Lots.Lot", null)
+                        .WithMany("Materials")
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MiniMes.Core.Materials.MaterialLot", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialLotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MiniMes.Core.Materials.MaterialLot", b =>
+                {
+                    b.HasOne("MiniMes.Core.Items.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MiniMes.Core.WorkOrders.WorkOrder", b =>
                 {
                     b.HasOne("MiniMes.Core.Items.Item", null)
@@ -449,6 +596,8 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("MiniMes.Core.Lots.Lot", b =>
                 {
                     b.Navigation("Histories");
+
+                    b.Navigation("Materials");
                 });
 #pragma warning restore 612, 618
         }

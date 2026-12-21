@@ -18,6 +18,8 @@ public enum AuditAction
     UserAdded,        // 사용자 추가
     PasswordChanged,  // 비밀번호 변경
     UserDisabled,     // 사용자 차단
+    BomRegistered,    // BOM 등록 (EP12)
+    MaterialReceived, // 원자재 입고
 }
 
 /// <summary>감사 로그 (TB_AUDIT_LOG) — 누가 · 언제 · 무엇을 했는지. 한 번 쓰면 바꾸지 않는다.</summary>

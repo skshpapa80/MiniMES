@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MiniMes.Core.Abstractions;
 using MiniMes.Core.Lots;
+using MiniMes.Core.Materials;
 using MiniMes.Core.Services;
 using MiniMes.Core.WorkOrders;
 using MiniMes.Infrastructure.Persistence;
@@ -332,5 +333,36 @@ public sealed class LotTests : IDisposable
         Assert.True(vm.IsError);
         Assert.Equal(9, vm.Info?.Lot.Qty);
         Assert.Equal(1, (await ReadOrderAsync(order.OrderNo)).DefectQty);
+    }
+
+    [Fact]
+    public async Task 저장_직전에_다른_라인이_같은_원자재를_쓰면_잔량을_다시_보고_거부한다()
+    {
+        await OtherTerminalAsync<MaterialService, BomLine>(s => s.RegisterBomLineAsync("FG-100", 10, "RM-PCB", 1));
+        var pcb = await OtherTerminalAsync<MaterialService, MaterialLot>(s => s.ReceiveAsync("RM-PCB", 100, null));
+        var order = await StartedOrderAsync(200);
+        var mine = await NewLotAsync(order.OrderNo, 50);
+        var other = await NewLotAsync(order.OrderNo, 60);
+
+        var vm = await ScanAsync(mine.LotId);
+        Assert.Equal("필요 원자재: RM-PCB 50개", vm.Needs);
+        vm.Materials = pcb.MaterialLotId;
+        _hook.BeforeNextSave = () => OtherTerminalAsync<LotService, LotInfo>(s => s.TrackInAsync(other.LotId, null, [pcb.MaterialLotId]));
+        await vm.TrackInCommand.ExecuteAsync();
+
+        Assert.True(vm.IsError);
+        Assert.Contains("RM-PCB 10개 더", vm.Message);
+        Assert.Equal(LotStatus.Waiting, vm.Info?.Lot.Status);
+        Assert.Equal(pcb.MaterialLotId, vm.Materials);   // 입력은 남긴다
+        var left = await OtherTerminalAsync<MaterialService, IReadOnlyList<MaterialLot>>(s => s.GetMaterialLotsAsync(null));
+        Assert.Equal(40, left.Single().RemainingQty);
+
+        await OtherTerminalAsync<MaterialService, MaterialLot>(s => s.ReceiveAsync("RM-PCB", 10, null));
+        vm.Materials = $"{pcb.MaterialLotId}, {left.Single().MaterialLotId[..^1]}2";
+        await vm.TrackInCommand.ExecuteAsync();
+        Assert.False(vm.IsError, vm.Message);
+        Assert.Equal([40, 10], vm.Info!.Lot.Materials.Select(x => x.Qty));
+        Assert.Equal("", vm.Materials);
+        Assert.Equal("", vm.Needs);
     }
 }

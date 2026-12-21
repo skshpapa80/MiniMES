@@ -1,6 +1,7 @@
 using MiniMes.Core.Audit;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
+using MiniMes.Core.Materials;
 using MiniMes.Core.Routes;
 using MiniMes.Core.Users;
 using MiniMes.Core.WorkOrders;
@@ -40,8 +41,24 @@ public interface ILotRepository
     /// <summary>기간과 겹치는 공정 이력이 있는 Lot</summary>
     Task<IReadOnlyList<Lot>> ListByPeriodAsync(DateTime from, DateTime to, CancellationToken ct = default);
     Task<IReadOnlyList<Lot>> ListByOrderAsync(string orderNo, CancellationToken ct = default);
+    /// <summary>이 원자재 Lot 이 들어간 제품 Lot (정방향 추적)</summary>
+    Task<IReadOnlyList<Lot>> ListByMaterialAsync(string materialLotId, CancellationToken ct = default);
     Task<int> NextSequenceAsync(DateTime date, string lineCode, CancellationToken ct = default);
     Task AddAsync(Lot lot, CancellationToken ct = default);
+}
+
+public interface IBomRepository
+{
+    Task<IReadOnlyList<BomLine>> ListAsync(string parentCode, CancellationToken ct = default);
+    Task AddAsync(BomLine line, CancellationToken ct = default);
+}
+
+public interface IMaterialLotRepository
+{
+    Task<MaterialLot?> FindAsync(string materialLotId, CancellationToken ct = default);
+    Task<IReadOnlyList<MaterialLot>> ListAsync(string? itemCode, CancellationToken ct = default);
+    Task<int> NextSequenceAsync(DateTime date, CancellationToken ct = default);
+    Task AddAsync(MaterialLot lot, CancellationToken ct = default);
 }
 
 public interface IUserRepository

@@ -1,0 +1,28 @@
+@* 제품 Lot 에 들어간 원자재 Lot (역방향 추적) *@
+@if (Items is { Count: > 0 })
+{
+<div class="scroll material-list">
+<table class="materials">
+    <thead><tr><th>공정</th><th>원자재 Lot</th><th>품목</th><th>수량</th></tr></thead>
+    <tbody>
+    @foreach (var m in Items)
+    {
+        <tr @key="m.Id">
+            <td>@m.OpSeq</td>
+            <td><a href="materials?id=@Uri.EscapeDataString(m.MaterialLotId)">@m.MaterialLotId</a></td>
+            <td>@m.ItemCode</td>
+            <td>@m.Qty</td>
+        </tr>
+    }
+    </tbody>
+</table>
+</div>
+}
+else if (Items != null)
+{
+    <p class="muted">투입한 원자재가 없습니다.</p>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<LotMaterial>? Items { get; set; }
+}

@@ -3,18 +3,20 @@ using MiniMes.Core.Audit;
 using MiniMes.Core.Common;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
+using MiniMes.Core.Materials;
 using MiniMes.Core.Routes;
 using MiniMes.Core.WorkOrders;
 
 namespace MiniMes.Core.Services;
 
-/// <summary>POP 화면에 보여 줄 Lot 정보. Current = 진행 중인 공정, Next = 다음 공정.</summary>
-public record LotInfo(Lot Lot, Item Product, RouteStep? Current, RouteStep? Next);
+/// <summary>POP 화면에 보여 줄 Lot 정보. Current = 진행 중인 공정, Next = 다음 공정, Needs = 다음 공정에 넣을 원자재.</summary>
+public record LotInfo(Lot Lot, Item Product, RouteStep? Current, RouteStep? Next, IReadOnlyList<MaterialNeed> Needs);
 
 /// <summary>Lot 생성, 공정 투입(Track-in)과 완료(Track-out).</summary>
 public class LotService(
     ILotRepository lots, IWorkOrderRepository orders, IItemRepository items,
-    IRouteRepository routes, AuditTrail audit, IUnitOfWork unitOfWork, TimeProvider clock)
+    IRouteRepository routes, IBomRepository boms, IMaterialLotRepository materials,
+    AuditTrail audit, IUnitOfWork unitOfWork, TimeProvider clock)
 {
     private DateTime Now => clock.GetLocalNow().DateTime;
 
@@ -57,7 +59,7 @@ public class LotService(
         return await GetInfoAsync(lot);
     }
 
-    public async Task<LotInfo> TrackInAsync(string lotId, string? equipment)
+    public async Task<LotInfo> TrackInAsync(string lotId, string? equipment, IReadOnlyList<string>? materialLotIds = null)
     {
         var info = await ScanAsync(lotId);
         var lot = info.Lot;
@@ -68,9 +70,20 @@ public class LotService(
 
         var eqp = string.IsNullOrWhiteSpace(equipment) ? step.EquipmentCode : equipment.Trim().ToUpperInvariant();
         if (eqp?.Length > 30) throw new DomainException("설비 코드는 30자 이하로 입력하세요.");
-        lot.TrackIn(step.OpSeq, step.OpCode, eqp, audit.UserId, Now);
-        await audit.WriteAsync(AuditAction.TrackIn, lot.LotId, $"{step.OpSeq} {step.OpCode}, 설비 {eqp ?? "-"}");
-        await unitOfWork.SaveChangesAsync();
+        // BOM 에 이 공정의 원자재가 있으면, 스캔한 원자재 Lot 에서 필요한 만큼 나눠 쓴다.
+        var bom = (await boms.ListAsync(lot.ItemCode)).Where(x => x.OpSeq == step.OpSeq).ToList();
+        var scanned = new List<MaterialLot>();
+        foreach (var id in materialLotIds ?? [])
+        {
+            var code = id.Trim().ToUpperInvariant();
+            scanned.Add(await materials.FindAsync(code) ?? throw new DomainException($"등록되지 않은 원자재 Lot 입니다: {code}"));
+        }
+        var uses = MaterialAllocator.Allocate(bom, lot.Qty, scanned);
+
+        lot.TrackIn(step.OpSeq, step.OpCode, eqp, audit.UserId, Now, uses);
+        var used = uses.Count == 0 ? "" : ", 원자재 " + string.Join(" ", uses.Select(x => $"{x.Lot.MaterialLotId}×{x.Qty}"));
+        await audit.WriteAsync(AuditAction.TrackIn, lot.LotId, $"{step.OpSeq} {step.OpCode}, 설비 {eqp ?? "-"}{used}");
+        await unitOfWork.SaveChangesAsync();   // 이력, 투입 원자재, 원자재 잔량, 기록을 한 번에 저장
         return await GetInfoAsync(lot);
     }
 
@@ -99,9 +112,14 @@ public class LotService(
         var item = await items.FindAsync(lot.ItemCode)
                    ?? throw new DomainException($"없는 품목입니다: {lot.ItemCode}");
         IReadOnlyList<RouteStep> steps = item.RouteCode == null ? [] : await routes.GetStepsAsync(item.RouteCode);
+        var next = lot.Status == LotStatus.Finished ? null : steps.NextOf(lot.CurrentOpSeq);
+        IReadOnlyList<MaterialNeed> needs = next == null || lot.Status != LotStatus.Waiting
+            ? []
+            : (await boms.ListAsync(lot.ItemCode)).Where(x => x.OpSeq == next.OpSeq)
+                .Select(x => new MaterialNeed(x.ChildCode, x.QtyPer * lot.Qty)).ToList();
         return new LotInfo(lot, item,
             lot.Status == LotStatus.Running ? steps.FirstOrDefault(x => x.OpSeq == lot.CurrentOpSeq) : null,
-            lot.Status == LotStatus.Finished ? null : steps.NextOf(lot.CurrentOpSeq));
+            next, needs);
     }
 
     private async Task<WorkOrder> GetRunningOrderAsync(string orderNo)

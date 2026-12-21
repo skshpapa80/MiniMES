@@ -1,5 +1,6 @@
 using MiniMes.Contracts;
 using MiniMes.Core.Lots;
+using MiniMes.Core.Materials;
 using MiniMes.Core.Services;
 using MiniMes.Core.WorkOrders;
 
@@ -51,9 +52,28 @@ public static class Endpoints
         lots.MapPost("/", async (CreateLotRequest r, ScopedRunner run) =>
             (await run.RunWithRetryAsync<LotService, Lot>(s => s.CreateAsync(r.OrderNo, r.LineCode, r.Qty))).ToDto()).RequireAuthorization(Auth.ManagerOnly);
         lots.MapPost("/{lotId}/track-in", async (string lotId, TrackInRequest r, ScopedRunner run) =>
-            (await run.RunWithRetryAsync<LotService, LotInfo>(s => s.TrackInAsync(lotId, r.Equipment))).ToDto());
+            (await run.RunWithRetryAsync<LotService, LotInfo>(s => s.TrackInAsync(lotId, r.Equipment, r.Materials))).ToDto());
         lots.MapPost("/{lotId}/track-out", async (string lotId, TrackOutRequest r, ScopedRunner run) =>
             (await run.RunWithRetryAsync<LotService, LotInfo>(s => s.TrackOutAsync(lotId, r.Defect))).ToDto());
+    }
+
+    public static void MapMaterials(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/items/{code}/bom", (string code, MaterialService s) => s.GetBomAsync(code));
+        app.MapPost("/api/items/{code}/bom", (string code, RegisterBomRequest r, MaterialService s) =>
+            s.RegisterBomLineAsync(code, r.OpSeq, r.ChildCode, r.QtyPer)).RequireAuthorization(Auth.ManagerOnly);
+
+        var materials = app.MapGroup("/api/materials");
+        materials.MapGet("/", async (string? item, MaterialService s) =>
+            (await s.GetMaterialLotsAsync(item)).Select(x => x.ToDto()));
+        materials.MapPost("/", async (ReceiveMaterialRequest r, ScopedRunner run) =>
+            (await run.RunWithRetryAsync<MaterialService, MaterialLot>(s => s.ReceiveAsync(r.ItemCode, r.Qty, r.SupplierLot))).ToDto())
+            .RequireAuthorization(Auth.ManagerOnly);
+        materials.MapGet("/{id}/trace", async (string id, MaterialService s) =>
+        {
+            var (lot, usages) = await s.TraceAsync(id);
+            return new MaterialTraceDto(lot.ToDto(), usages);
+        });
     }
 
     public static void MapDashboard(this IEndpointRouteBuilder app) =>
@@ -69,7 +89,10 @@ public static class Endpoints
         x.CanRelease, x.CanStart, x.CanReport, x.CanComplete, x.CanClose);
 
     private static LotDto ToDto(this Lot x) => new(
-        x.LotId, x.OrderNo, x.ItemCode, x.Qty, x.Status, x.CurrentOpSeq, x.Histories);
+        x.LotId, x.OrderNo, x.ItemCode, x.Qty, x.Status, x.CurrentOpSeq, x.Histories, x.Materials);
 
-    private static LotInfoDto ToDto(this LotInfo x) => new(x.Lot.ToDto(), x.Product, x.Current, x.Next);
+    private static LotInfoDto ToDto(this LotInfo x) => new(x.Lot.ToDto(), x.Product, x.Current, x.Next, x.Needs);
+
+    private static MaterialLotDto ToDto(this MaterialLot x) => new(
+        x.MaterialLotId, x.ItemCode, x.SupplierLot, x.ReceivedQty, x.RemainingQty, x.ReceivedAt);
 }

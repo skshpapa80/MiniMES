@@ -381,6 +381,61 @@ public sealed class WebTests : BunitContext
     }
 
     [Fact]
+    public async Task POP에서_원자재_Lot을_스캔해_투입하고_추적한다()
+    {
+        await _api.RegisterBomLineAsync("FG-100", 10, "RM-PCB", 2);
+        var pcb = await _api.ReceiveMaterialAsync("RM-PCB", 100, "SUP-1");
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 20);
+
+        var pop = Render<PopPage>();
+        pop.Find("#barcode").Change(lot.LotId);
+        pop.Find("form").Submit();
+        Wait(pop, "#needs", "RM-PCB 40개");
+
+        pop.Find("#track-in").Click();
+        Wait(pop, "#message", "원자재가 부족");
+
+        pop.Find("#materials").Change($" {pcb.MaterialLotId} ");
+        pop.Find("#track-in").Click();
+        Wait(pop, "#message", "투입");
+        pop.WaitForAssertion(() => Assert.Contains(pcb.MaterialLotId, pop.Find("table.materials").TextContent));
+        Assert.Empty(pop.FindAll("#needs"));
+
+        var page = Render<MaterialsPage>();
+        page.WaitForElement("#materials tbody tr");
+        Assert.Contains("60", page.Find("#materials tbody tr").TextContent);   // 잔량 100 - 40
+        page.Find("#trace-id").Change(pcb.MaterialLotId);
+        page.Find("form").Submit();
+        Wait(page, "#message", "제품 Lot 1건");
+        Assert.Contains(lot.LotId, page.Find("#usages tbody tr").TextContent);
+    }
+
+    [Fact]
+    public async Task 원자재_화면에서_입고하고_BOM을_추가한다()
+    {
+        var page = Render<MaterialsPage>();
+        page.WaitForElement("#recv-item option[value='RM-PCB']");
+        page.Find("#recv-item").Change("RM-PCB");
+        page.Find("#recv-qty").Change("500");
+        page.Find("#receive").Click();
+        Wait(page, "#message", "입고했습니다");
+        Assert.Contains("500", page.Find("#materials tbody tr").TextContent);
+
+        await page.Find("#bom-parent").ChangeAsync(new ChangeEventArgs { Value = "FG-100" });
+        page.Find("#bom-op").Change("10");
+        page.Find("#bom-child").Change("RM-PCB");
+        page.Find("#bom-qty").Change("3");
+        page.Find("#add-bom").Click();
+        Wait(page, "#message", "BOM 을 추가했습니다");
+        Assert.Contains("RM-PCB", page.Find("#bom tbody tr").TextContent);
+        Assert.Equal(3, Assert.Single(await _api.GetBomAsync("FG-100")).QtyPer);
+
+        _session.SignIn(_api.Session.Token!, "이작업", UserRole.Operator);
+        Assert.Empty(Render<MaterialsPage>().FindAll("#receive"));
+    }
+
+    [Fact]
     public void 변경_기록은_관리자만_연다()
     {
         var roles = typeof(AuditPage).GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)

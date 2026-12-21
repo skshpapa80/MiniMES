@@ -11,6 +11,8 @@ using MiniMes.Contracts;
 using MiniMes.Core.Abstractions;
 using MiniMes.Core.Audit;
 using MiniMes.Core.Items;
+using MiniMes.Core.Lots;
+using MiniMes.Core.Materials;
 using MiniMes.Core.Common;
 using MiniMes.Core.Services;
 using MiniMes.Core.Users;
@@ -218,7 +220,8 @@ public sealed class ApiTests : IDisposable
 
     private static readonly string[] GetUrls =
         ["/api/items", "/api/items/producible", "/api/routes", "/api/routes/steps?routeCode=R", "/api/orders", "/api/orders/open",
-         "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30"];
+         "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30",
+         "/api/items/FG-100/bom", "/api/materials", "/api/materials/A/trace"];
 
     private static readonly (string Url, string Json)[] ManagerPosts =
     [
@@ -229,6 +232,8 @@ public sealed class ApiTests : IDisposable
         ("/api/orders/A/complete", """{"seenState":"Created"}"""), ("/api/orders/A/close", """{"seenState":"Created"}"""),
         ("/api/orders/A/report", """{"seenState":"Created","good":1,"defect":0}"""),
         ("/api/lots", """{"orderNo":"A","lineCode":"A","qty":1}"""),
+        ("/api/items/FG-100/bom", """{"opSeq":10,"childCode":"RM-PCB","qtyPer":1}"""),
+        ("/api/materials", """{"itemCode":"RM-PCB","qty":1,"supplierLot":null}"""),
     ];
 
     private static readonly (string Url, string Json)[] WorkerPosts =
@@ -444,6 +449,102 @@ public sealed class ApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await _http.DeleteAsync("/api/audit")).StatusCode);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await PostRawAsync("/api/audit", "{}")).StatusCode);
+    }
+
+    // ------------------------------------------------------------ BOM 과 원자재 Lot (EP12)
+
+    private async Task<string> MaterialReadyLotAsync(int qty = 50)
+    {
+        await _api.RegisterItemAsync("RM-CHIP", "센서 칩", ItemType.Raw, null, "EA", null);
+        await _api.RegisterBomLineAsync("FG-100", 10, "RM-PCB", 1);
+        await _api.RegisterBomLineAsync("fg-100", 10, "rm-chip", 2);
+        var order = await StartedOrderAsync();
+        return (await _api.CreateLotAsync(order.OrderNo, "A", qty)).LotId;
+    }
+
+    [Fact]
+    public async Task 원자재를_스캔해야_투입되고_양방향으로_추적된다()
+    {
+        var lotId = await MaterialReadyLotAsync();
+        var pcb = await _api.ReceiveMaterialAsync("RM-PCB", 200, " SUP-7781 ");
+        var chip1 = await _api.ReceiveMaterialAsync("RM-CHIP", 30, null);
+        var chip2 = await _api.ReceiveMaterialAsync("RM-CHIP", 500, null);
+        Assert.Equal(("M" + DateTime.Now.ToString("yyMMdd") + "-0001", "SUP-7781"), (pcb.MaterialLotId, pcb.SupplierLot));
+
+        // 스캔하면 다음 공정에 넣을 원자재를 안내한다
+        var info = await _api.ScanAsync(lotId);
+        Assert.Equal([new("RM-PCB", 50), new("RM-CHIP", 100)], info.Needs.OrderByDescending(x => x.ItemCode == "RM-PCB"));
+
+        // 원자재 없이 투입하면 거부되고, 아무것도 바뀌지 않는다
+        var e = await Assert.ThrowsAsync<ApiException>(() => _api.TrackInAsync(lotId, null));
+        Assert.Contains("원자재가 부족", e.Message);
+        Assert.Equal(LotStatus.Waiting, (await _api.ScanAsync(lotId)).Lot.Status);
+
+        // 칩이 모자라면 거부: PCB 잔량도 그대로
+        await Assert.ThrowsAsync<ApiException>(() => _api.TrackInAsync(lotId, null, [pcb.MaterialLotId, chip1.MaterialLotId]));
+        Assert.Equal(200, (await _api.GetMaterialLotsAsync("RM-PCB")).Single().RemainingQty);
+
+        var worker = await LoginAsync(_factory, _factory.CreateClient(), "worker");
+        info = await worker.TrackInAsync(lotId, "SMT-01", [pcb.MaterialLotId.ToLowerInvariant(), chip1.MaterialLotId, chip2.MaterialLotId]);
+        Assert.Equal([(10, pcb.MaterialLotId, 50), (10, chip1.MaterialLotId, 30), (10, chip2.MaterialLotId, 70)],
+            info.Lot.Materials.Select(x => (x.OpSeq, x.MaterialLotId, x.Qty)).OrderBy(x => x.MaterialLotId));
+        Assert.Empty(info.Needs);
+
+        var remain = (await _api.GetMaterialLotsAsync()).ToDictionary(x => x.MaterialLotId, x => x.RemainingQty);
+        Assert.Equal((150, 0, 430), (remain[pcb.MaterialLotId], remain[chip1.MaterialLotId], remain[chip2.MaterialLotId]));
+
+        // 정방향: 이 칩 Lot 은 어느 제품 Lot 에 들어갔나
+        var trace = await _api.TraceMaterialAsync(chip2.MaterialLotId.ToLowerInvariant());
+        var usage = Assert.Single(trace.Usages);
+        Assert.Equal((lotId, 10, 70, "worker"), (usage.LotId, usage.OpSeq, usage.Qty, usage.UsedBy));
+
+        // BOM 이 없는 다음 공정은 그대로 진행된다
+        await worker.TrackOutAsync(lotId, 0);
+        await worker.TrackInAsync(lotId, null);
+        Assert.Equal(3, (await _api.GetLotsAsync()).Single().Materials.Count);
+
+        var log = (await _api.GetAuditAsync(Today)).Where(x => x.Action == AuditAction.TrackIn).ToList();
+        Assert.Contains(log, x => x.Detail!.Contains($"{chip2.MaterialLotId}×70"));
+        Assert.Equal(3, (await _api.GetAuditAsync(Today)).Count(x => x.Action == AuditAction.MaterialReceived));
+    }
+
+    [Fact]
+    public async Task BOM과_입고는_규칙을_지킨다()
+    {
+        await _api.RegisterBomLineAsync("FG-100", 10, "RM-PCB", 1);
+        foreach (var bad in new Func<Task>[]
+                 {
+                     () => _api.RegisterBomLineAsync("FG-100", 10, "RM-PCB", 1),     // 중복
+                     () => _api.RegisterBomLineAsync("FG-100", 99, "RM-PCB", 1),     // 없는 공정
+                     () => _api.RegisterBomLineAsync("FG-100", 10, "SF-BRD", 1),     // 원자재가 아님
+                     () => _api.RegisterBomLineAsync("RM-PCB", 10, "RM-PCB", 1),     // 루트 없는 품목
+                     () => _api.RegisterBomLineAsync("FG-100", 10, "RM-PCB", 0),
+                     () => _api.ReceiveMaterialAsync("FG-100", 10, null),
+                     () => _api.ReceiveMaterialAsync("RM-PCB", 0, null),
+                     () => _api.ReceiveMaterialAsync("RM-PCB", 1, new string('S', 51)),
+                     () => _api.TraceMaterialAsync("M000000-0000"),
+                 })
+            await Assert.ThrowsAsync<ApiException>(bad);
+        Assert.Single(await _api.GetBomAsync("FG-100"));
+        Assert.Empty(await _api.GetMaterialLotsAsync());
+    }
+
+    [Fact]
+    public async Task 같은_원자재_Lot을_동시에_써도_잔량을_넘지_않는다()
+    {
+        await _api.RegisterBomLineAsync("FG-100", 10, "RM-PCB", 1);
+        var order = await StartedOrderAsync(200);
+        var lots = new[] { await _api.CreateLotAsync(order.OrderNo, "A", 60), await _api.CreateLotAsync(order.OrderNo, "A", 60) };
+        var pcb = await _api.ReceiveMaterialAsync("RM-PCB", 100, null);
+
+        var ok = await Task.WhenAll(lots.Select(async lot =>
+        {
+            try { await _api.TrackInAsync(lot.LotId, null, [pcb.MaterialLotId]); return true; }
+            catch (ApiException) { return false; }
+        }));
+
+        Assert.Equal(1, ok.Count(x => x));
+        Assert.Equal(40, (await _api.GetMaterialLotsAsync()).Single().RemainingQty);
     }
 
     [Theory]

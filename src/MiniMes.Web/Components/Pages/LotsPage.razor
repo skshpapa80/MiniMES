@@ -26,7 +26,9 @@
         </div>
         <p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
         <h2>공정 이력</h2>
-        <HistoryTable Items="_lots.FirstOrDefault(x => x.LotId == _selectedId)?.Histories" />
+        <HistoryTable Items="Selected?.Histories" />
+        <h2>투입 원자재</h2>
+        <MaterialTable Items="Selected?.Materials" />
     </section>
 
     @if (CanManage)
@@ -53,6 +55,7 @@
     private IReadOnlyList<LotDto> _lots = [];
     private IReadOnlyList<WorkOrderDto> _orders = [];
     private string? _selectedId;
+    private LotDto? Selected => _lots.FirstOrDefault(x => x.LotId == _selectedId);
     private string _orderNo = "", _line = "A";
     private int? _qty;
 

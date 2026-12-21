@@ -56,6 +56,8 @@ public static class Display
         AuditAction.UserAdded => "사용자 추가",
         AuditAction.PasswordChanged => "비밀번호 변경",
         AuditAction.UserDisabled => "사용자 차단",
+        AuditAction.BomRegistered => "BOM 등록",
+        AuditAction.MaterialReceived => "원자재 입고",
         _ => action.ToString(),
     };
 }

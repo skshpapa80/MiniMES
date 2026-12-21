@@ -1,0 +1,155 @@
+@page "/materials"
+@attribute [Authorize]
+@inherits MesPage
+<PageTitle>원자재 - Mini-MES</PageTitle>
+
+<h1>원자재 Lot</h1>
+<div class="columns">
+    <section>
+        <form class="scan" @onsubmit="TraceAsync">
+            <input id="trace-id" @bind="_traceId" placeholder="원자재 Lot 번호 (어디에 들어갔나?)" autocomplete="off" />
+            <button id="trace" disabled="@Busy">추적</button>
+        </form>
+        <p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
+
+        @if (_trace != null)
+        {
+            <h2>@_trace.Material.MaterialLotId → 들어간 제품 Lot</h2>
+            <div class="scroll">
+            <table id="usages">
+                <thead><tr><th>제품 Lot</th><th>작업지시</th><th>공정</th><th>수량</th><th>투입 시각</th><th>투입자</th></tr></thead>
+                <tbody>
+                @foreach (var u in _trace.Usages)
+                {
+                    <tr @key="(u.LotId, u.OpSeq)">
+                        <td>@u.LotId</td><td>@u.OrderNo</td><td>@u.OpSeq</td><td>@u.Qty</td>
+                        <td>@u.UsedAt.ToString("MM-dd HH:mm")</td><td>@Display.User(u.UsedBy)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+            </div>
+            @if (_trace.Usages.Count == 0) { <p class="muted">아직 어디에도 쓰지 않았습니다.</p> }
+        }
+
+        <h2>입고 목록</h2>
+        <div class="scroll">
+        <table id="materials">
+            <thead><tr><th>원자재 Lot</th><th>품목</th><th>공급사 Lot</th><th>입고</th><th>잔량</th><th>입고 시각</th></tr></thead>
+            <tbody>
+            @foreach (var m in _lots)
+            {
+                <tr @key="m.MaterialLotId" class="@(m.MaterialLotId == _trace?.Material.MaterialLotId ? "selected" : "")">
+                    <td><button class="link" @onclick="() => TraceAsync(m.MaterialLotId)">@m.MaterialLotId</button></td>
+                    <td>@m.ItemCode</td><td>@(m.SupplierLot ?? "-")</td>
+                    <td>@m.ReceivedQty</td><td>@m.RemainingQty</td><td>@m.ReceivedAt.ToString("MM-dd HH:mm")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    </section>
+
+    @if (CanManage)
+    {
+    <aside>
+        <h2>원자재 입고</h2>
+        <label>원자재 품목 *
+            <select id="recv-item" @bind="_recvItem">
+                <option value=""></option>
+                @foreach (var item in _items.Where(x => x.ItemType == ItemType.Raw))
+                {
+                    <option value="@item.ItemCode">@item.ItemCode @item.ItemName</option>
+                }
+            </select>
+        </label>
+        <label>수량 * <input id="recv-qty" type="number" min="1" @bind="_recvQty" /></label>
+        <label>공급사 Lot <input id="recv-supplier" maxlength="50" @bind="_supplier" /></label>
+        <button id="receive" class="primary" disabled="@(Busy || _recvItem == "" || _recvQty == null)" @onclick="ReceiveAsync">입고</button>
+
+        <h2>BOM</h2>
+        <label>제품 *
+            <select id="bom-parent" @bind="_parent" @bind:after="LoadBomAsync">
+                <option value=""></option>
+                @foreach (var item in _items.Where(x => x.RouteCode != null))
+                {
+                    <option value="@item.ItemCode">@item.ItemCode @item.ItemName</option>
+                }
+            </select>
+        </label>
+        <table id="bom">
+            <thead><tr><th>공정</th><th>원자재</th><th>1개당</th></tr></thead>
+            <tbody>
+            @foreach (var b in _bom)
+            {
+                <tr><td>@b.OpSeq</td><td>@b.ChildCode</td><td>@b.QtyPer</td></tr>
+            }
+            </tbody>
+        </table>
+        <label>공정 * <input id="bom-op" type="number" @bind="_opSeq" /></label>
+        <label>원자재 *
+            <select id="bom-child" @bind="_child">
+                <option value=""></option>
+                @foreach (var item in _items.Where(x => x.ItemType == ItemType.Raw))
+                {
+                    <option value="@item.ItemCode">@item.ItemCode</option>
+                }
+            </select>
+        </label>
+        <label>1개당 수량 * <input id="bom-qty" type="number" min="1" @bind="_qtyPer" /></label>
+        <button id="add-bom" class="primary" disabled="@(Busy || _parent == "" || _child == "" || _opSeq == null || _qtyPer == null)" @onclick="AddBomAsync">BOM 추가</button>
+    </aside>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "id")] private string? Id { get; set; }
+
+    private IReadOnlyList<MaterialLotDto> _lots = [];
+    private IReadOnlyList<Item> _items = [];
+    private IReadOnlyList<BomLine> _bom = [];
+    private MaterialTraceDto? _trace;
+    private string _traceId = "", _recvItem = "", _supplier = "", _parent = "", _child = "";
+    private int? _recvQty, _opSeq, _qtyPer;
+
+    protected override async Task LoadAsync()
+    {
+        _lots = await Api.GetMaterialLotsAsync();
+        if (CanManage) _items = await Api.GetItemsAsync();
+        if (!string.IsNullOrWhiteSpace(Id) && _trace == null)
+        {
+            _traceId = Id;
+            _trace = await Api.TraceMaterialAsync(Id);
+        }
+    }
+
+    private Task TraceAsync() => TraceAsync(_traceId);
+
+    private Task TraceAsync(string id) => RunAsync(async () =>
+    {
+        if (string.IsNullOrWhiteSpace(id)) return;
+        _trace = null;
+        _traceId = id;
+        _trace = await Api.TraceMaterialAsync(id);
+        Show($"추적: {_trace.Material.MaterialLotId} ({_trace.Material.ItemCode}), 제품 Lot {_trace.Usages.Count}건");
+    });
+
+    private Task ReceiveAsync() => RunAsync(async () =>
+    {
+        var lot = await Api.ReceiveMaterialAsync(_recvItem, _recvQty!.Value, _supplier);
+        _recvQty = null;
+        _supplier = "";
+        _lots = await Api.GetMaterialLotsAsync();
+        Show($"입고했습니다: {lot.MaterialLotId} ({lot.ItemCode} {lot.ReceivedQty}개)");
+    });
+
+    private Task LoadBomAsync() => RunAsync(async () =>
+        _bom = _parent == "" ? [] : await Api.GetBomAsync(_parent));
+
+    private Task AddBomAsync() => RunAsync(async () =>
+    {
+        var line = await Api.RegisterBomLineAsync(_parent, _opSeq!.Value, _child, _qtyPer!.Value);
+        _bom = await Api.GetBomAsync(_parent);
+        Show($"BOM 을 추가했습니다: {line.ParentCode} {line.OpSeq} 공정 {line.ChildCode} × {line.QtyPer}");
+    });
+}

@@ -17,20 +17,30 @@
         <div><dt>진행 공정 → 다음 공정</dt><dd id="step">@(_info?.Current?.OpName ?? "-") → @(_info?.Next?.OpName ?? "-")</dd></div>
     </dl>
 
+    @if (_info is { Lot.Status: LotStatus.Waiting, Needs.Count: > 0 })
+    {
+        <div class="needs">
+            <span>필요 원자재</span>
+            <b id="needs">@string.Join(", ", _info.Needs.Select(x => $"{x.ItemCode} {x.Qty}개"))</b>
+            <label>원자재 Lot <input id="materials" @bind="_materials" placeholder="스캔 (여러 개는 띄어 쓰기)" autocomplete="off" /></label>
+        </div>
+    }
+
     <div class="actions big">
         <label>설비 <input id="equipment" maxlength="30" @bind="_equipment" /></label>
-        <button id="track-in" disabled="@(!CanTrackIn)" @onclick='() => TrackAsync("투입", id => Api.TrackInAsync(id, _equipment))'>투입</button>
+        <button id="track-in" disabled="@(!CanTrackIn)" @onclick='() => TrackAsync("투입", id => Api.TrackInAsync(id, _equipment, MaterialIds()))'>투입</button>
         <label>불량 <input id="defect" type="number" min="0" @bind="_defect" /></label>
         <button id="track-out" disabled="@(!CanTrackOut)" @onclick='() => TrackAsync("완료", id => Api.TrackOutAsync(id, _defect ?? 0))'>완료</button>
     </div>
     <p id="message" class="message big @(IsError ? "error" : "")" role="status">@Message</p>
     <HistoryTable Items="_info?.Lot.Histories" />
+    <MaterialTable Items="_info?.Lot.Materials" />
 </div>
 
 @code {
     private ElementReference _barcodeBox;
     private LotInfoDto? _info;
-    private string _barcode = "", _equipment = "";
+    private string _barcode = "", _equipment = "", _materials = "";
     private int? _defect;
 
     private bool CanTrackIn => !Busy && _info is { Lot.Status: LotStatus.Waiting, Next: not null };
@@ -83,5 +93,11 @@
     {
         _equipment = _info?.Next?.EquipmentCode ?? "";
         _defect = null;
+        _materials = "";
     }
+
+    private string[] MaterialIds() =>
+        _materials.Split(Separators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static readonly char[] Separators = [' ', ','];   // 띄어 쓰기나 쉼표로 여러 개
 }

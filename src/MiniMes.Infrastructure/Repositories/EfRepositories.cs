@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using MiniMes.Core.Abstractions;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
+using MiniMes.Core.Materials;
 using MiniMes.Core.Routes;
 using MiniMes.Core.WorkOrders;
 using MiniMes.Infrastructure.Persistence;
@@ -65,6 +66,8 @@ public class EfLotRepository(MesDbContext db) : ILotRepository
     public Task<Lot?> FindAsync(string lotId, CancellationToken ct = default) =>
         db.Lots
             .Include(x => x.Histories.OrderBy(h => h.OpSeq))
+            .Include(x => x.Materials.OrderBy(m => m.Id))
+            .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.LotId == lotId, ct);
 
     public async Task<IReadOnlyList<Lot>> ListAsync(CancellationToken ct = default) =>
@@ -79,8 +82,15 @@ public class EfLotRepository(MesDbContext db) : ILotRepository
             .OrderBy(x => x.LotId)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Lot>> ListByMaterialAsync(string materialLotId, CancellationToken ct = default) =>
+        await WithHistories().Where(x => x.Materials.Any(m => m.MaterialLotId == materialLotId))
+            .OrderBy(x => x.LotId).ToListAsync(ct);
+
     private IQueryable<Lot> WithHistories() =>
-        db.Lots.AsNoTracking().Include(x => x.Histories.OrderBy(h => h.OpSeq));
+        db.Lots.AsNoTracking()
+            .Include(x => x.Histories.OrderBy(h => h.OpSeq))
+            .Include(x => x.Materials.OrderBy(m => m.Id))
+            .AsSplitQuery();
 
     public async Task<int> NextSequenceAsync(DateTime date, string lineCode, CancellationToken ct = default)
     {
@@ -92,6 +102,35 @@ public class EfLotRepository(MesDbContext db) : ILotRepository
     }
 
     public async Task AddAsync(Lot lot, CancellationToken ct = default) => await db.Lots.AddAsync(lot, ct);
+}
+
+public class EfBomRepository(MesDbContext db) : IBomRepository
+{
+    public async Task<IReadOnlyList<BomLine>> ListAsync(string parentCode, CancellationToken ct = default) =>
+        await db.BomLines.AsNoTracking().Where(x => x.ParentCode == parentCode)
+            .OrderBy(x => x.OpSeq).ThenBy(x => x.ChildCode).ToListAsync(ct);
+
+    public async Task AddAsync(BomLine line, CancellationToken ct = default) => await db.BomLines.AddAsync(line, ct);
+}
+
+public class EfMaterialLotRepository(MesDbContext db) : IMaterialLotRepository
+{
+    public Task<MaterialLot?> FindAsync(string materialLotId, CancellationToken ct = default) =>
+        db.MaterialLots.FirstOrDefaultAsync(x => x.MaterialLotId == materialLotId, ct);
+
+    public async Task<IReadOnlyList<MaterialLot>> ListAsync(string? itemCode, CancellationToken ct = default) =>
+        await db.MaterialLots.AsNoTracking().Where(x => itemCode == null || x.ItemCode == itemCode)
+            .OrderByDescending(x => x.MaterialLotId).ToListAsync(ct);
+
+    public async Task<int> NextSequenceAsync(DateTime date, CancellationToken ct = default)
+    {
+        var prefix = $"M{date:yyMMdd}-";
+        var last = await db.MaterialLots.Where(x => x.MaterialLotId.StartsWith(prefix))
+            .MaxAsync(x => (string?)x.MaterialLotId, ct);
+        return last == null ? 1 : int.Parse(last[prefix.Length..]) + 1;
+    }
+
+    public async Task AddAsync(MaterialLot lot, CancellationToken ct = default) => await db.MaterialLots.AddAsync(lot, ct);
 }
 
 public class EfUnitOfWork(MesDbContext db) : IUnitOfWork
