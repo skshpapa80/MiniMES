@@ -62,6 +62,7 @@ SQLite 를 계속 쓰려면 `-Sqlite`, 다른 SQL Server 를 쓰려면 `-Connect
 - 설치한 뒤의 관리 명령은 관리자 PowerShell 에서 `C:\Program Files\MiniMES\Api\MiniMes.Api.exe` 로 실행합니다.
 - 업데이트: 백업한 뒤 새 `dist` 의 같은 스크립트를 다시 실행합니다. 설정 파일은 그대로 둡니다. 웹 주소를 HTTPS 로 바꿨다면 `-WebUrl https://서버이름:포트` 를 붙입니다.
 - 상태 확인: http://localhost:5080/health 가 정상이면 200 과 `ok`, DB 에 연결할 수 없으면 503 입니다.
+- 일일 보고서를 날마다 엑셀로 저장하려면 `Api` 의 `appsettings.Production.json` 에 `"ReportFolder": "C:\\ProgramData\\MiniMES\\data\\reports"` 를 넣고 `MiniMesApi` 서비스를 다시 시작합니다. 관리자와 서비스만 읽을 수 있는 폴더입니다. 다른 폴더를 쓰려면 서비스 계정(`NT SERVICE\MiniMesApi`)에 쓰기 권한을 주세요.
 - 제거: `dist\uninstall-service.ps1`. 데이터와 로그, 설정은 지우지 않습니다.
 - PC 를 한 번 다시 켜서 자동으로 시작되는지 꼭 확인하세요.
 

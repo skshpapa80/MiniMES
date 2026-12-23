@@ -82,6 +82,12 @@ public class MesApiClient(HttpClient http, ApiSession? session = null)
     public Task<QualityReport> GetQualityAsync(DateTime from, DateTime to) =>
         GetAsync<QualityReport>($"api/quality?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}");
 
+    // 일일 생산 보고서 (EP18)
+    public Task<DailyReport> GetDailyReportAsync(DateOnly date) =>
+        GetAsync<DailyReport>($"api/reports/daily?date={date:yyyy-MM-dd}");
+    public Task<byte[]> GetDailyReportExcelAsync(DateOnly date) =>
+        SendAsync<byte[]>(HttpMethod.Get, $"api/reports/daily/excel?date={date:yyyy-MM-dd}", null, c => c.ReadAsByteArrayAsync()!);
+
     // 근무 달력 (EP14)
     public Task<CalendarData> GetCalendarAsync(DateOnly from, DateOnly to) =>
         GetAsync<CalendarData>($"api/calendar?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}");
@@ -139,7 +145,8 @@ public class MesApiClient(HttpClient http, ApiSession? session = null)
 
     private Task<T> DeleteAsync<T>(string url) => SendAsync<T>(HttpMethod.Delete, url, null);
 
-    private async Task<T> SendAsync<T>(HttpMethod method, string url, object? body)
+    private async Task<T> SendAsync<T>(HttpMethod method, string url, object? body,
+        Func<HttpContent, Task<T?>>? read = null)
     {
         try
         {
@@ -149,7 +156,7 @@ public class MesApiClient(HttpClient http, ApiSession? session = null)
 
             using var response = await http.SendAsync(request);
             if (response.IsSuccessStatusCode)
-                return await response.Content.ReadFromJsonAsync<T>(MesJson.Options)
+                return await (read?.Invoke(response.Content) ?? response.Content.ReadFromJsonAsync<T>(MesJson.Options))
                        ?? throw new ApiException("서버 응답이 비어 있습니다.");
 
             var detail = await ReadDetailAsync(response);

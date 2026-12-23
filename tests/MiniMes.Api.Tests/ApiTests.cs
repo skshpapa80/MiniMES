@@ -227,6 +227,7 @@ public sealed class ApiTests : IDisposable
          "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30", "/api/board", "/api/equipment",
          "/api/items/FG-100/bom", "/api/materials", "/api/materials/A/trace",
          "/api/defect-codes", "/api/quality?from=2026-11-30&to=2026-11-30",
+         "/api/reports/daily?date=2026-11-30", "/api/reports/daily/excel?date=2026-11-30",
          "/api/calendar?from=2026-11-01&to=2026-11-30"];
 
     private static readonly (string Url, string Json)[] ManagerPosts =

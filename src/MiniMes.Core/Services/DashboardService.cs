@@ -14,10 +14,13 @@ public record StepYield(string StepCode, string StepName, int Good, int Defect)
     public double Yield => Good + Defect == 0 ? 0 : (double)Good / (Good + Defect);
 }
 
+/// <summary>설비 한 대의 하루. RunMinutes 는 계획 시간 안에서 일한 시간. (EP18)</summary>
+public record EquipmentOee(string Code, int PlannedMinutes, int RunMinutes, OeeResult Result, int Good, int Defect);
+
 public record DashboardData(
     DateTime Date, DateTime UpdatedAt, OeeResult Day, IReadOnlyList<HourlyOee> Hours,
     IReadOnlyList<StepYield> Yields, int FinishedGood, int Defect, int RunningLots,
-    DayPlan Plan, IReadOnlyList<PlannedStop> Stops);
+    DayPlan Plan, IReadOnlyList<PlannedStop> Stops, IReadOnlyList<EquipmentOee> Equipments);
 
 /// <summary>하루치 공정 이력으로 대시보드 데이터를 만든다.</summary>
 public class DashboardService(
@@ -64,7 +67,22 @@ public class DashboardService(
                 .Sum(x => x.Histories[^1].GoodQty),
             done.Sum(x => x.History.DefectQty),
             dayLots.Count(x => x.Status == LotStatus.Running),
-            today, calendar.Stops.Where(x => x.From < day.AddDays(1) && x.To > day).OrderBy(x => x.From).ToList());
+            today, calendar.Stops.Where(x => x.From < day.AddDays(1) && x.To > day).OrderBy(x => x.From).ToList(),
+            dayLots.SelectMany(x => x.Histories).GroupBy(x => x.EquipmentCode ?? NoEquipment)
+                .Where(g => plan.ContainsKey(g.Key)).OrderBy(g => g.Min(x => x.OpSeq)).ThenBy(g => g.Key)
+                .Select(g => ByEquipment(g.Key)).ToList());
+
+        // 공장 전체와 같은 계산을 설비 한 대의 기록과 계획만 넣고 한다
+        EquipmentOee ByEquipment(string code)
+        {
+            var end = now < day.AddDays(1) ? now : day.AddDays(1);
+            var planned = plan[code].Sum(r => r.Overlap(day, end)) / 60;
+            var result = OeeCalculator.Calculate(runs.Where(x => x.Equipment == code).ToList(),
+                new Dictionary<string, IReadOnlyList<TimeRange>> { [code] = plan[code] }, day, day.AddDays(1), now);
+            var finished = done.Where(x => (x.History.EquipmentCode ?? NoEquipment) == code).ToList();
+            return new EquipmentOee(code, (int)Math.Round(planned), (int)Math.Round(planned * (result.Availability ?? 0)), result,
+                finished.Sum(x => x.History.GoodQty), finished.Sum(x => x.History.DefectQty));
+        }
     }
 
     /// <summary>설비마다 계획 구간을 만든다. 전날 시작한 작업도 비율을 맞게 나누도록 작업이 걸친 날을 모두 넣는다.</summary>

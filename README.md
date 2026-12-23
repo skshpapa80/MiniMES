@@ -42,6 +42,7 @@
 - **작업자 기록 · 감사 로그** — Lot 이력에 투입자·완료자, 등록·상태 변경·로그인·계정 관리 기록 (관리자 전용 변경 기록 화면)
 - **BOM · 원자재 Lot 추적** — 공정 단위 BOM, 원자재 입고와 잔량, 투입 시 원자재 Lot 스캔, 제품 ↔ 원자재 양방향 추적
 - **품질 검사 · 불량 코드** — 공정 완료 때 불량을 코드별로 입력, 불량 코드 관리(사용 중지), 기간별 파레토와 공정별 불량률
+- **일일 생산 보고서** — 완성·불량·OEE·작업지시·설비 고장·원자재를 하루 단위로 정리, A4 인쇄, 엑셀 파일, 날마다 폴더에 자동 저장
 - **SQLite / SQL Server** — 설정으로 선택, 두 DB 에서 같은 결과, SQLite 데이터를 SQL Server 로 옮기는 명령
 - **Windows 서비스** — 전용 계정, 부팅 후 자동 시작, 죽으면 다시 시작, 날짜별 로그 파일, 상태 확인 주소(`/health`)
 - **배포** — 다른 PC 에서는 HTTPS 만 허용, 배포 스크립트, 서버 실행 중 DB 백업
@@ -59,18 +60,18 @@ MiniMes.slnx
 │  ├─ MiniMes.Core                 도메인 엔티티 · 비즈니스 규칙 · 리포지토리 인터페이스 (외부 의존성 없음)
 │  ├─ MiniMes.Infrastructure       DbContext · 매핑 · 마이그레이션 · 시드 · 리포지토리 구현 (SQLite, SQL Server)
 │  ├─ MiniMes.Contracts            서버와 화면이 주고받는 DTO, JSON 규칙
-│  ├─ MiniMes.Api                  ASP.NET Core Web API 서버 + MQTT 수신 + 관리 명령(사용자, 설비, DB 이전, 백업)
+│  ├─ MiniMes.Api                  ASP.NET Core Web API 서버 + MQTT 수신 + 엑셀 보고서 + 관리 명령(사용자, 설비, DB 이전, 백업)
 │  ├─ MiniMes.ApiClient            API 호출 코드 (WPF, Blazor 공용)
-│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 원자재, 품질 분석, 대시보드, 현황판, 설비, 근무 달력, 변경 기록)
+│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 원자재, 품질 분석, 대시보드, 현황판, 일일 보고서, 설비, 근무 달력, 변경 기록)
 │  ├─ MiniMes.Wpf                  WPF 화면 (품목 관리, 공정 루트, 작업지시, Lot 관리, POP, 대시보드)
 │  ├─ MiniMes.Simulator            설비 시뮬레이터 (MQTT 로 신호를 보내는 콘솔 프로그램)
 │  └─ Shared                       Api 와 Web 이 함께 쓰는 코드 (HTTPS 강제, Windows 서비스와 로그)
 ├─ tests/
-│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태 단위 테스트 43개
+│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태·고장 시간 단위 테스트 45개
 │  ├─ MiniMes.Infrastructure.Tests SQLite 와 SQL Server(LocalDB) 테스트 16개
 │  ├─ MiniMes.Wpf.Tests            ViewModel 테스트 66개 (API 서버를 메모리에 띄워 HTTP 로 연결)
-│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질·근무 달력·실시간 알림·설비 연결·DB 준비 테스트 72개
-│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 33개 (bUnit)
+│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질·근무 달력·실시간 알림·설비 연결·DB 준비·보고서 테스트 81개
+│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 34개 (bUnit)
 └─ deploy/                         배포 스크립트와 안내
 ```
 
@@ -139,6 +140,20 @@ SQL Server 를 쓰려면 `appsettings.json` 이나 환경 변수에 아래 값�
 "Database": "SqlServer",
 "ConnectionStrings": { "Mes": "Server=(localdb)\\MSSQLLocalDB;Database=MiniMES;Integrated Security=True" }
 ```
+
+## 일일 생산 보고서
+
+웹의 "일일 보고서" 화면에서 날짜를 골라 보고, 인쇄하거나 엑셀로 받습니다. (WPF 에는 이 화면이 없습니다)
+날마다 엑셀 파일로 저장하려면 API 서버의 설정에 폴더를 넣습니다. 비워 두면 저장하지 않습니다.
+
+```json
+"ReportFolder": "C:\\MiniMES\\reports",
+"ReportTime": "06:00"
+```
+
+- 전날 보고서를 `ReportTime` 이후에 만듭니다. 최근 7일 가운데 없는 파일을 만들기 때문에 서버가 꺼져 있던 날도 채워집니다.
+- 있는 파일은 덮어쓰지 않습니다. 다시 만들려면 그 파일을 지우세요.
+- Lot 없이 직접 등록한 실적은 합계에 넣지 않고 따로 표시합니다. 설비 고장 시간은 보여 주기만 하고 OEE 에서 따로 나누지 않습니다.
 
 ## 관리 명령
 

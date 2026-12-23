@@ -167,6 +167,34 @@ td.bad { color: #b91c1c; font-weight: 700; }
 .board .order small { color: #94a3b8; }
 .board.stale .kpis, .board.stale .equipments, .board.stale .orders { opacity: .45; }
 
+a.button { font-weight: 600; padding: 8px 16px; border: 1px solid #0284c7; border-radius: 4px; background: #0284c7; color: #fff; text-decoration: none; }
+.report { padding: 24px 28px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; }
+.report h1 small { font-size: 17px; font-weight: 400; }
+.report h2 { margin-top: 24px; }
+.report .cards { margin-top: 14px; }
+.report .cards b { display: block; }
+.report .cards .three-rates { font-size: 16px; line-height: 2; }
+@media print, (min-width: 901px) { .report .cards { grid-template-columns: repeat(4, 1fr) 1.45fr .9fr; } }
+
+/* 인쇄 (EP18) — 메뉴와 버튼을 빼고 종이에 맞춘다 */
+@page { size: A4; margin: 12mm; }
+@media print {
+    nav, .no-print { display: none !important; }
+    body { background: #fff; font-size: 12px; }
+    main { padding: 0; }
+    .report { padding: 0; border: 0; }
+    .report .cards { gap: 6px; }
+    .report .cards div { padding: 6px 8px; }
+    .report .cards b { font-size: 17px; }
+    .report .cards .three-rates { font-size: 11px; }
+    .report .columns { flex-direction: row; }
+    .report .scroll { overflow: visible; }
+    th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    th, td { padding: 5px 6px; }
+    tr, .cards div { break-inside: avoid; }
+    h2 { break-after: avoid; }
+}
+
 /* 휴대폰과 태블릿 */
 @media (max-width: 900px) {
     .shell { flex-direction: column; }

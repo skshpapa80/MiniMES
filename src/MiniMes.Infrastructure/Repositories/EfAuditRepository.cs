@@ -11,9 +11,10 @@ public class EfAuditRepository(MesDbContext db) : IAuditRepository
     public async Task AddAsync(AuditLog log, CancellationToken ct = default) => await db.AuditLogs.AddAsync(log, ct);
 
     public async Task<IReadOnlyList<AuditLog>> ListAsync(
-        DateTime from, DateTime to, string? userId, int max, CancellationToken ct = default) =>
+        DateTime from, DateTime to, string? userId, int max, AuditAction? action = null, CancellationToken ct = default) =>
         await db.AuditLogs.AsNoTracking()
-            .Where(x => x.At >= from && x.At < to && (userId == null || x.UserId == userId))
+            .Where(x => x.At >= from && x.At < to && (userId == null || x.UserId == userId)
+                        && (action == null || x.Action == action))
             .OrderByDescending(x => x.Id)
             .Take(max)
             .ToListAsync(ct);

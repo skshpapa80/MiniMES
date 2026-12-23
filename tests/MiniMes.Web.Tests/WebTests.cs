@@ -672,6 +672,38 @@ public sealed class WebTests : BunitContext
         Assert.Empty(worker.FindAll("#codes button"));
     }
 
+    // ------------------------------------------------------------ 일일 생산 보고서 (EP18)
+
+    [Fact]
+    public async Task 보고서는_날짜를_바꿔_보고_작업자도_연다()
+    {
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 50);
+        for (var i = 0; i < 3; i++)
+        {
+            await _api.TrackInAsync(lot.LotId, null);
+            await _api.TrackOutAsync(lot.LotId, i == 0 ? [new("SOLDER", 5)] : []);
+        }
+        _session.SignIn(_api.Session.Token!, "이작업", UserRole.Operator);
+        var page = Render<ReportPage>();
+        Wait(page, "#good", "45");
+        Assert.Equal("5", Text(page, "#defect"));
+        Assert.Equal("앞 근무일 0 (+45)", Text(page, "#good-diff"));
+        Assert.Contains("집계 중", Text(page, "#status"));
+        Assert.Contains(order.OrderNo, page.Find("#orders-day tbody tr").TextContent);
+        Assert.Contains("납땜 불량", page.Find("#defects tbody tr").TextContent);
+        Assert.Equal("report/excel?date=2026-11-30", page.Find("#excel").GetAttribute("href"));
+
+        Do(page, "#date", x => x.Change("2026-11-27"));
+        Wait(page, "#status", "마감");
+        Assert.Equal("0", Text(page, "#good"));
+        Assert.Equal("report/excel?date=2026-11-27", page.Find("#excel").GetAttribute("href"));
+
+        Do(page, "#date", x => x.Change("2026-12-01"));
+        Wait(page, "#message", "아직 오지 않은 날짜");
+        Assert.Empty(page.FindAll("article, #excel, #print"));   // 다른 날의 숫자를 남기지 않는다
+    }
+
     [Fact]
     public void 변경_기록은_관리자만_연다()
     {

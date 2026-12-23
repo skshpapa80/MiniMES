@@ -97,6 +97,13 @@ public static class Endpoints
             s.GetReportAsync(from.ToDateTime(TimeOnly.MinValue), to.AddDays(1).ToDateTime(TimeOnly.MinValue)));
     }
 
+    public static void MapReports(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/reports/daily", (DateOnly date, ReportService s) => s.GetAsync(date));
+        app.MapGet("/api/reports/daily/excel", async (DateOnly date, ReportService s) =>
+            Results.File(ReportWorkbook.Create(await s.GetAsync(date)), ReportWorkbook.ContentType, ReportWorkbook.FileName(date)));
+    }
+
     public static void MapCalendar(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/calendar", (DateOnly from, DateOnly to, CalendarService s) => s.GetAsync(from, to));

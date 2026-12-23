@@ -1,0 +1,151 @@
+@page "/report"
+@attribute [Authorize]
+@inherits MesPage
+@inject TimeProvider Clock
+<PageTitle>일일 생산 보고서 - Mini-MES</PageTitle>
+
+<div class="actions no-print">
+    <label>날짜 <input id="date" type="date" value="@_date.ToString("yyyy-MM-dd")" @onchange="ChangeDateAsync" /></label>
+    <button id="refresh" disabled="@Busy" @onclick="() => RunAsync(LoadAsync)">새로 고침</button>
+    <span class="right"></span>
+    @if (_report != null)
+    {
+        <button id="print" onclick="window.print()">인쇄</button>
+        <a id="excel" class="button" target="_blank" href="report/excel?date=@_report.Date.ToString("yyyy-MM-dd")">엑셀로 받기</a>
+    }
+</div>
+<p id="message" class="message no-print @(IsError ? "error" : "")" role="status">@Message</p>
+
+@if (_report is { } r)
+{
+    <article class="report">
+    <h1>일일 생산 보고서 <small id="report-date">@r.Date.ToString("yyyy-MM-dd") (@r.Date.DayOfWeek.Text())</small></h1>
+    <p class="plan @(r.Day.Plan.IsWorking ? "" : "off")">
+        <span>@r.Day.Plan.Summary</span>
+        @foreach (var s in r.Day.Stops)
+        {
+            <span class="stop">계획 정지 @s.From.ToString("HH:mm")~@s.To.ToString("HH:mm") @(s.Equipment ?? "전체") · @s.Reason</span>
+        }
+    </p>
+    <p id="status" class="muted">작성 @r.CreatedAt.ToString("yyyy-MM-dd HH:mm") · @(r.IsClosed ? "마감" : "집계 중 — 숫자가 더 바뀔 수 있습니다")</p>
+
+    <div class="cards">
+        <div><span>완성</span><b id="good">@r.Day.FinishedGood.ToString("N0")</b><small id="good-diff">@Compare(r.Day.FinishedGood, r.Previous?.Good)</small></div>
+        <div><span>불량</span><b id="defect">@r.Day.Defect.ToString("N0")</b><small>@Compare(r.Day.Defect, r.Previous?.Defect)</small></div>
+        <div><span>불량률</span><b>@Display.Percent(r.DefectRate, 1)</b></div>
+        <div><span>OEE</span><b id="oee">@Display.Percent(r.Day.Day.Oee)</b><small>@(r.Previous?.Oee is { } o ? $"앞 근무일 {Display.Percent(o)}" : "")</small></div>
+        <div><span>가동 · 성능 · 품질</span><b class="three-rates">@Display.Percent(r.Day.Day.Availability) · @Display.Percent(r.Day.Day.Performance) · @Display.Percent(r.Day.Day.Quality)</b></div>
+        <div><span>진행 중 Lot</span><b>@r.RunningLots</b></div>
+    </div>
+
+    <h2>작업지시</h2>
+    <div class="scroll">
+    <table id="orders-day">
+        <thead><tr><th>작업지시</th><th>품목</th><th>목표</th><th>양품</th><th>불량</th><th>누계 양품</th><th>달성률</th></tr></thead>
+        <tbody>
+        @foreach (var x in r.Orders)
+        {
+            <tr><td>@x.OrderNo</td><td>@x.ItemName</td><td>@x.GoalQty.ToString("N0")</td><td>@x.Good.ToString("N0")</td><td>@x.Defect.ToString("N0")</td><td>@x.TotalGood.ToString("N0")</td><td>@Display.Percent(x.Progress)</td></tr>
+        }
+        @if (r.Orders.Count == 0)
+        {
+            <tr><td colspan="7" class="muted">이날 진행한 작업지시가 없습니다.</td></tr>
+        }
+        </tbody>
+    </table>
+    </div>
+    @if (r.Manuals.Count > 0)
+    {
+        <p id="manuals" class="muted">Lot 없이 직접 등록한 실적은 합계에 없습니다:
+            @string.Join(" / ", r.Manuals.Select(x => $"{x.OrderNo} {x.Detail}"))</p>
+    }
+
+    <h2>설비</h2>
+    <div class="scroll">
+    <table id="equipments">
+        <thead><tr><th>설비</th><th>계획</th><th>가동</th><th>가동률</th><th>성능</th><th>품질</th><th>OEE</th><th>양품</th><th>불량</th></tr></thead>
+        <tbody>
+        @foreach (var x in r.Day.Equipments)
+        {
+            <tr><td>@x.Code</td><td>@(x.PlannedMinutes)분</td><td>@(x.RunMinutes)분</td><td>@Display.Percent(x.Result.Availability)</td><td>@Display.Percent(x.Result.Performance)</td><td>@Display.Percent(x.Result.Quality)</td><td>@Display.Percent(x.Result.Oee)</td><td>@x.Good.ToString("N0")</td><td>@x.Defect.ToString("N0")</td></tr>
+        }
+        </tbody>
+    </table>
+    </div>
+    @if (r.Faults.Count > 0)
+    {
+        <h2>설비 고장</h2>
+        <div class="scroll">
+        <table id="faults">
+            <thead><tr><th>설비</th><th>내용</th><th>시작</th><th>해제</th><th>이날 정지</th></tr></thead>
+            <tbody>
+            @foreach (var x in r.Faults)
+            {
+                <tr><td>@x.Equipment</td><td>@x.Detail</td><td>@x.From.ToString("MM-dd HH:mm")</td><td>@(x.To?.ToString("MM-dd HH:mm") ?? "고장 중")</td><td>@(x.Minutes)분</td></tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    }
+
+    <div class="columns">
+        <section>
+            <h2>불량</h2>
+            <div class="scroll">
+            <table id="defects">
+                <thead><tr><th>불량</th><th>수량</th><th>비율</th></tr></thead>
+                <tbody>
+                @foreach (var x in r.Defects)
+                {
+                    <tr><td>@x.Name</td><td>@x.Qty.ToString("N0")</td><td>@Display.Percent(x.Share, 1)</td></tr>
+                }
+                </tbody>
+            </table>
+            </div>
+        </section>
+        <section>
+            <h2>투입 원자재</h2>
+            <div class="scroll">
+            <table id="materials">
+                <thead><tr><th>원자재</th><th>수량</th><th>Lot 수</th></tr></thead>
+                <tbody>
+                @foreach (var x in r.Materials)
+                {
+                    <tr><td>@x.ItemName</td><td>@x.Qty.ToString("N0")</td><td>@x.LotCount</td></tr>
+                }
+                </tbody>
+            </table>
+            </div>
+        </section>
+    </div>
+    <p class="muted no-print">Lot별 공정 이력 @(r.Runs.Count)건은 엑셀 파일에 있습니다.</p>
+    </article>
+}
+
+@code {
+    private DateOnly _date;
+    private DailyReport? _report;
+
+    protected override Task OnInitializedAsync()
+    {
+        _date = DateOnly.FromDateTime(Clock.GetLocalNow().Date);
+        return base.OnInitializedAsync();
+    }
+
+    protected override async Task LoadAsync()
+    {
+        _report = null;   // 실패했을 때 다른 날짜의 숫자가 남아 있으면 안 된다
+        _report = await Api.GetDailyReportAsync(_date);
+        Show("");
+    }
+
+    private async Task ChangeDateAsync(ChangeEventArgs e)
+    {
+        if (!DateOnly.TryParse(e.Value?.ToString(), out var date)) return;
+        _date = date;
+        await RunAsync(LoadAsync);
+    }
+
+    private string Compare(int now, int? before) => before is not { } b ? ""
+        : $"앞 근무일 {b:N0} ({(now == b ? "같음" : (now > b ? "+" : "-") + Math.Abs(now - b).ToString("N0"))})";
+}

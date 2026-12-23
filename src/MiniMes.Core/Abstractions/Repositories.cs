@@ -93,6 +93,8 @@ public interface IEquipmentRepository
     Task<IReadOnlyList<Equipment>> ListAsync(CancellationToken ct = default);
     Task<EquipmentEvent?> FindEventAsync(string code, Guid messageId, CancellationToken ct = default);
     Task<IReadOnlyList<EquipmentEvent>> ListEventsAsync(int max, CancellationToken ct = default);
+    /// <summary>기간 안에 일어난 고장과 고장 해제. 거절한 신호는 뺀다.</summary>
+    Task<IReadOnlyList<EquipmentEvent>> ListFaultEventsAsync(DateTime from, DateTime to, CancellationToken ct = default);
     Task AddAsync(Equipment equipment, CancellationToken ct = default);
     Task AddAsync(EquipmentEvent item, CancellationToken ct = default);
 }
@@ -113,7 +115,7 @@ public interface IAuditRepository
 {
     /// <summary>기록을 등록만 한다. 저장은 변경과 함께 SaveChangesAsync 에서.</summary>
     Task AddAsync(AuditLog log, CancellationToken ct = default);
-    Task<IReadOnlyList<AuditLog>> ListAsync(DateTime from, DateTime to, string? userId, int max, CancellationToken ct = default);
+    Task<IReadOnlyList<AuditLog>> ListAsync(DateTime from, DateTime to, string? userId, int max, AuditAction? action = null, CancellationToken ct = default);
 }
 
 /// <summary>지금 요청한 사람. 로그인 없이 실행되면 null.</summary>

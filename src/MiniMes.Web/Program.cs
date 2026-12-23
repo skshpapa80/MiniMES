@@ -42,4 +42,5 @@ app.MapPost("/logout", async (HttpContext http) =>
     await http.SignOutAsync();
     return Results.LocalRedirect("/login");
 });
+app.MapReportDownload();
 app.Run();
