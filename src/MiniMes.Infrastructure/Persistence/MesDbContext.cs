@@ -12,8 +12,12 @@ using MiniMes.Core.WorkOrders;
 
 namespace MiniMes.Infrastructure.Persistence;
 
-public class MesDbContext(DbContextOptions<MesDbContext> options) : DbContext(options)
+public class MesDbContext : DbContext
 {
+    public MesDbContext(DbContextOptions<MesDbContext> options) : base(options) { }
+
+    protected MesDbContext(DbContextOptions options) : base(options) { }   // SQL Server 용 (EP17)
+
     public DbSet<Item> Items => Set<Item>();
     public DbSet<RouteStep> RouteSteps => Set<RouteStep>();
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();

@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MiniMes.ApiClient;
@@ -26,7 +25,7 @@ namespace MiniMes.Api.Tests;
 public sealed class EquipmentTests : IAsyncLifetime
 {
     private const string Smt = "SMT-01", Assy = "ASSY-01";
-    private readonly string _db = Path.Combine(Path.GetTempPath(), $"minimes-test-{Guid.NewGuid():N}.db");
+    private readonly TestDb _db = new();
     private readonly string _key = Guid.NewGuid().ToString();
     private readonly SaveGate _gate = new();
     private readonly CancellationTokenSource _stop = new();
@@ -61,7 +60,7 @@ public sealed class EquipmentTests : IAsyncLifetime
     {
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseSetting("ConnectionStrings:Mes", $"Data Source={_db}");
+            _db.Configure(b);
             b.UseSetting(WebHostDefaults.EnvironmentKey, "Production");
             // appsettings.json 의 5080 대신 빈 포트. 개발 서버가 켜져 있어도 테스트할 수 있다.
             b.ConfigureAppConfiguration(c => c.AddInMemoryCollection(new Dictionary<string, string?>
@@ -88,8 +87,7 @@ public sealed class EquipmentTests : IAsyncLifetime
     {
         await _stop.CancelAsync();
         await _factory.DisposeAsync();
-        SqliteConnection.ClearAllPools();
-        foreach (var f in Directory.GetFiles(Path.GetDirectoryName(_db)!, Path.GetFileName(_db) + "*")) File.Delete(f);
+        _db.Dispose();
     }
 
     private Task<TResult> Run<TService, TResult>(Func<TService, Task<TResult>> work) where TService : notnull =>

@@ -42,6 +42,8 @@
 - **작업자 기록 · 감사 로그** — Lot 이력에 투입자·완료자, 등록·상태 변경·로그인·계정 관리 기록 (관리자 전용 변경 기록 화면)
 - **BOM · 원자재 Lot 추적** — 공정 단위 BOM, 원자재 입고와 잔량, 투입 시 원자재 Lot 스캔, 제품 ↔ 원자재 양방향 추적
 - **품질 검사 · 불량 코드** — 공정 완료 때 불량을 코드별로 입력, 불량 코드 관리(사용 중지), 기간별 파레토와 공정별 불량률
+- **SQLite / SQL Server** — 설정으로 선택, 두 DB 에서 같은 결과, SQLite 데이터를 SQL Server 로 옮기는 명령
+- **Windows 서비스** — 전용 계정, 부팅 후 자동 시작, 죽으면 다시 시작, 날짜별 로그 파일, 상태 확인 주소(`/health`)
 - **배포** — 다른 PC 에서는 HTTPS 만 허용, 배포 스크립트, 서버 실행 중 DB 백업
 
 ## 필요한 것
@@ -55,19 +57,19 @@
 MiniMes.slnx
 ├─ src/
 │  ├─ MiniMes.Core                 도메인 엔티티 · 비즈니스 규칙 · 리포지토리 인터페이스 (외부 의존성 없음)
-│  ├─ MiniMes.Infrastructure       DbContext · 매핑 · 마이그레이션 · 시드 · 리포지토리 구현 (SQLite)
+│  ├─ MiniMes.Infrastructure       DbContext · 매핑 · 마이그레이션 · 시드 · 리포지토리 구현 (SQLite, SQL Server)
 │  ├─ MiniMes.Contracts            서버와 화면이 주고받는 DTO, JSON 규칙
-│  ├─ MiniMes.Api                  ASP.NET Core Web API 서버 + MQTT 수신 + 관리 명령(사용자, 설비, 백업)
+│  ├─ MiniMes.Api                  ASP.NET Core Web API 서버 + MQTT 수신 + 관리 명령(사용자, 설비, DB 이전, 백업)
 │  ├─ MiniMes.ApiClient            API 호출 코드 (WPF, Blazor 공용)
 │  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 원자재, 품질 분석, 대시보드, 현황판, 설비, 근무 달력, 변경 기록)
 │  ├─ MiniMes.Wpf                  WPF 화면 (품목 관리, 공정 루트, 작업지시, Lot 관리, POP, 대시보드)
 │  ├─ MiniMes.Simulator            설비 시뮬레이터 (MQTT 로 신호를 보내는 콘솔 프로그램)
-│  └─ Shared                       Api 와 Web 이 함께 쓰는 코드 (HTTPS 강제)
+│  └─ Shared                       Api 와 Web 이 함께 쓰는 코드 (HTTPS 강제, Windows 서비스와 로그)
 ├─ tests/
 │  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태 단위 테스트 43개
-│  ├─ MiniMes.Infrastructure.Tests SQLite 메모리 DB 테스트 8개
+│  ├─ MiniMes.Infrastructure.Tests SQLite 와 SQL Server(LocalDB) 테스트 16개
 │  ├─ MiniMes.Wpf.Tests            ViewModel 테스트 66개 (API 서버를 메모리에 띄워 HTTP 로 연결)
-│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질·근무 달력·실시간 알림·설비 연결 테스트 66개
+│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질·근무 달력·실시간 알림·설비 연결·DB 준비 테스트 72개
 │  └─ MiniMes.Web.Tests            Blazor 화면 테스트 33개 (bUnit)
 └─ deploy/                         배포 스크립트와 안내
 ```
@@ -91,6 +93,13 @@ MiniMes.slnx
 
 ```bash
 dotnet test
+```
+
+SQL Server 테스트는 [LocalDB](https://learn.microsoft.com/sql/database-engine/configure-windows/sql-server-express-localdb) 가 있을 때만 실행됩니다. (없으면 건너뜀)
+API 테스트 전체를 SQL Server 에서도 실행하려면 환경 변수를 지정합니다.
+
+```powershell
+$env:MINIMES_TEST_DB = 'SqlServer'; dotnet test tests/MiniMes.Api.Tests
 ```
 
 ## 앱 실행 (개발용)
@@ -124,6 +133,13 @@ HTTP 는 이 PC 에서만 접속할 수 있습니다. 다른 PC 에서 쓰려면
 
 DB 는 서버가 `%LocalAppData%\MiniMes\minimes.db` 에 자동으로 만듭니다. 환경 변수 `MINIMES_DB` 로 다른 파일을 지정할 수 있습니다.
 
+SQL Server 를 쓰려면 `appsettings.json` 이나 환경 변수에 아래 값을 넣습니다. 예시는 개발용 LocalDB 입니다.
+
+```json
+"Database": "SqlServer",
+"ConnectionStrings": { "Mes": "Server=(localdb)\\MSSQLLocalDB;Database=MiniMES;Integrated Security=True" }
+```
+
 ## 관리 명령
 
 ```bash
@@ -133,6 +149,9 @@ dotnet run --project src/MiniMes.Api -- user disable <아이디>
 dotnet run --project src/MiniMes.Api -- equipment add <설비 코드> <이름>
 dotnet run --project src/MiniMes.Api -- equipment key <설비 코드>
 dotnet run --project src/MiniMes.Api -- equipment disable <설비 코드>
+dotnet run --project src/MiniMes.Api -- migrate
+dotnet run --project src/MiniMes.Api -- grant <Windows 계정>
+dotnet run --project src/MiniMes.Api -- import <SQLite 파일>
 dotnet run --project src/MiniMes.Api -- backup <파일>
 ```
 
@@ -154,7 +173,7 @@ BOM 에 원자재가 등록된 공정은 원자재 Lot 이 필요하므로 시�
 powershell -ExecutionPolicy Bypass -File deploy\publish.ps1
 ```
 
-`dist/` 에 Api, Web, Wpf 와 실행 스크립트가 만들어집니다. 서버 PC 설치, HTTPS 인증서, 방화벽은 [deploy/README.md](deploy/README.md) 를 보세요.
+`dist/` 에 Api, Web, Wpf 와 실행 스크립트가 만들어집니다. 서버 PC 설치, Windows 서비스, HTTPS 인증서, 방화벽은 [deploy/README.md](deploy/README.md) 를 보세요.
 
 ## 개발용 DB 만들기 (마이그레이션 확인)
 
@@ -165,7 +184,17 @@ dotnet tool restore
 ```
 
 ```bash
-dotnet ef database update --project src/MiniMes.Infrastructure
+dotnet ef database update --project src/MiniMes.Infrastructure --context MesDbContext
+```
+
+엔티티를 바꾸면 마이그레이션을 DB 마다 하나씩, 두 번 만듭니다.
+
+```bash
+dotnet ef migrations add <이름> --project src/MiniMes.Infrastructure --context MesDbContext -o Persistence/Migrations
+```
+
+```bash
+dotnet ef migrations add <이름> --project src/MiniMes.Infrastructure --context SqlServerMesDbContext -o Persistence/SqlServer/Migrations
 ```
 
 ## 라이선스

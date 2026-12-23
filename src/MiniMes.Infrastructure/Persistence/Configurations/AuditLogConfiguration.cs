@@ -15,7 +15,7 @@ internal class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         b.Property(x => x.UserId).HasColumnName("USER_ID").HasMaxLength(30);   // (server) 도 있어 외래 키는 두지 않는다
         b.Property(x => x.Action).HasColumnName("ACTION").HasConversion<string>().HasMaxLength(30);
         b.Property(x => x.Target).HasColumnName("TARGET").HasMaxLength(100);
-        b.Property(x => x.Detail).HasColumnName("DETAIL").HasMaxLength(300);
+        b.Property(x => x.Detail).HasColumnName("DETAIL").HasMaxLength(AuditLog.MaxDetail);
 
         b.HasIndex(x => x.At);                       // 날짜로 조회
         b.HasIndex(x => new { x.UserId, x.At });     // 사람별로 조회

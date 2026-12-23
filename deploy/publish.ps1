@@ -10,5 +10,5 @@ foreach ($name in 'Api', 'Web', 'Wpf', 'Simulator') {
     dotnet publish (Join-Path $src "MiniMes.$name") -c Release -o (Join-Path $Out $name) -nologo -v q
     if ($LASTEXITCODE -ne 0) { throw "배포 실패: $name" }
 }
-Copy-Item (Join-Path $PSScriptRoot 'start.ps1') $Out
+Copy-Item (Join-Path $PSScriptRoot '*.ps1') $Out -Exclude 'publish.ps1'
 Write-Output "완료: $((Resolve-Path $Out).Path)"

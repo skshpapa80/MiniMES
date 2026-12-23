@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using MiniMes.ApiClient;
 using MiniMes.Contracts;
@@ -30,7 +29,7 @@ namespace MiniMes.Api.Tests;
 /// <summary>실제 DB 파일을 쓰는 서버에 HTTP 로 요청한다.</summary>
 public sealed class ApiTests : IDisposable
 {
-    private readonly string _db = Path.Combine(Path.GetTempPath(), $"minimes-test-{Guid.NewGuid():N}.db");
+    private readonly TestDb _db = new();
     private readonly WebApplicationFactory<Program> _factory;
     private readonly HttpClient _http;
     private readonly string _password = Guid.NewGuid().ToString();
@@ -47,7 +46,7 @@ public sealed class ApiTests : IDisposable
     private WebApplicationFactory<Program> Create(Action<IServiceCollection>? services = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseSetting("ConnectionStrings:Mes", $"Data Source={_db}");
+            _db.Configure(b);
             b.UseSetting(WebHostDefaults.EnvironmentKey, "Production");
             b.ConfigureTestServices(s =>
             {
@@ -72,8 +71,7 @@ public sealed class ApiTests : IDisposable
     public void Dispose()
     {
         _factory.Dispose();
-        SqliteConnection.ClearAllPools();
-        foreach (var f in Directory.GetFiles(Path.GetDirectoryName(_db)!, Path.GetFileName(_db) + "*")) File.Delete(f);
+        _db.Dispose();
     }
 
     private Task<HttpResponseMessage> PostRawAsync(string url, string json) =>
@@ -355,12 +353,7 @@ public sealed class ApiTests : IDisposable
     [Fact]
     public async Task 비밀번호_원문은_저장하지_않는다()
     {
-        SqliteConnection.ClearAllPools();
-        await using var c = new SqliteConnection($"Data Source={_db}");
-        await c.OpenAsync();
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT group_concat(USER_ID || PWD_HASH || STAMP) FROM TB_USER";
-        var dump = (string)(await cmd.ExecuteScalarAsync())!;
+        var dump = await _db.SqlAsync("SELECT USER_ID, PWD_HASH, STAMP FROM TB_USER");
         Assert.Contains("manager", dump);
         Assert.DoesNotContain(_password, dump);
     }
@@ -379,15 +372,7 @@ public sealed class ApiTests : IDisposable
 
     private DateTime Today => _clock.GetLocalNow().DateTime;
 
-    private async Task<string> DumpAuditAsync()
-    {
-        SqliteConnection.ClearAllPools();
-        await using var c = new SqliteConnection($"Data Source={_db}");
-        await c.OpenAsync();
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT ifnull(group_concat(USER_ID || ACTION || TARGET || ifnull(DETAIL, ''), '|'), '') FROM TB_AUDIT_LOG";
-        return (string)(await cmd.ExecuteScalarAsync())!;
-    }
+    private Task<string> DumpAuditAsync() => _db.SqlAsync("SELECT USER_ID, ACTION, TARGET, DETAIL FROM TB_AUDIT_LOG");
 
     [Fact]
     public async Task 누가_무엇을_했는지_기록된다()
@@ -658,14 +643,7 @@ public sealed class ApiTests : IDisposable
         await _api.TrackOutAsync(lot, new DefectCount("SOLDER", 2));
 
         // EP13 이전 데이터처럼 코드 기록만 지운다 (수량은 공정 이력에 남아 있음)
-        SqliteConnection.ClearAllPools();
-        await using (var c = new SqliteConnection($"Data Source={_db}"))
-        {
-            await c.OpenAsync();
-            await using var cmd = c.CreateCommand();
-            cmd.CommandText = "DELETE FROM TB_LOT_DEFECT";
-            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
-        }
+        await _db.SqlAsync("DELETE FROM TB_LOT_DEFECT");
 
         var row = Assert.Single((await _api.GetQualityAsync(Today, Today)).Pareto);
         Assert.Equal((QualityService.Uncoded, "코드 없음 (EP13 이전)", 2), (row.Code, row.Name, row.Qty));
@@ -822,5 +800,30 @@ public sealed class ApiTests : IDisposable
         context.Request.Scheme = scheme;
         context.Connection.RemoteIpAddress = IPAddress.Parse(ip);
         Assert.Equal(allowed, RequireHttps.IsAllowed(context));
+    }
+
+    // ------------------------------------------------------------ SQL Server 와 서비스 운영 (EP17)
+
+    [Fact]
+    public async Task 상태_확인은_로그인_없이_되고_상태만_알려_준다()
+    {
+        using var http = _factory.CreateClient();
+        Assert.Equal("ok", await http.GetStringAsync("/health"));
+    }
+
+    [Fact]
+    public async Task 원자재를_많이_투입해_기록이_길어져도_투입된다()
+    {
+        await _api.RegisterBomLineAsync("FG-100", 10, "RM-PCB", 1);
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 40);
+        var materials = new List<string>();
+        for (var i = 0; i < 40; i++) materials.Add((await _api.ReceiveMaterialAsync("RM-PCB", 1, null)).MaterialLotId);
+
+        var info = await _api.TrackInAsync(lot.LotId, null, materials);
+        Assert.Equal(40, info.Lot.Materials.Count);   // 실제 기록은 모두 남고
+        var log = (await _api.GetAuditAsync(Today)).Single(x => x.Action == AuditAction.TrackIn);
+        Assert.Equal(AuditLog.MaxDetail, log.Detail!.Length);   // 설명만 줄어든다
+        Assert.EndsWith("…", log.Detail);
     }
 }

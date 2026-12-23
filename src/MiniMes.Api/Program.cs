@@ -1,9 +1,6 @@
-using Microsoft.EntityFrameworkCore;
 using MiniMes.Api;
 using MiniMes.Contracts;
 using MiniMes.Core.Services;
-using MiniMes.Infrastructure;
-using MiniMes.Infrastructure.Persistence;
 using MiniMes.Shared;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -12,7 +9,9 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     ContentRootPath = AppContext.BaseDirectory,   // 어디서 실행해도 설정 파일을 찾는다
 });
 
-builder.Services.AddMiniMesInfrastructure(GetConnectionString(builder.Configuration));
+var isCommand = Cli.IsCommand(args);
+if (!isCommand) builder.AddServiceHost("MiniMesApi");
+builder.AddDatabase();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<MasterDataService>();
 builder.Services.AddScoped<WorkOrderService>();
@@ -35,10 +34,7 @@ builder.Services.AddExceptionHandler<MesExceptionHandler>();
 
 var app = builder.Build();
 
-using (var scope = app.Services.CreateScope())
-    scope.ServiceProvider.GetRequiredService<MesDbContext>().Database.Migrate();
-
-if (Cli.IsCommand(args)) return await Cli.RunAsync(app.Services, args);
+if (isCommand) return await Cli.RunAsync(app.Services, args);
 
 app.UseHttpsOutsideThisPc();
 app.UseExceptionHandler();
@@ -54,15 +50,6 @@ app.MapQuality();
 app.MapCalendar();
 app.MapLiveBoard();
 app.MapEquipment();
+app.MapHealth();
 app.Run();
 return 0;
-
-// 기본 위치는 1단계 앱과 같은 %LocalAppData%\MiniMes\minimes.db
-static string GetConnectionString(IConfiguration config)
-{
-    if (config.GetConnectionString("Mes") is { } connection) return connection;
-    var path = Path.GetFullPath(Environment.GetEnvironmentVariable("MINIMES_DB") ?? Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiniMes", "minimes.db"));
-    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-    return $"Data Source={path}";
-}

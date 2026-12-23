@@ -1,5 +1,5 @@
+using System.Data.Common;
 using System.Text;
-using Microsoft.EntityFrameworkCore;
 using MiniMes.Core.Common;
 using MiniMes.Core.Services;
 using MiniMes.Core.Users;
@@ -17,58 +17,76 @@ public static class Cli
         MiniMes.Api equipment add <설비 코드> <이름>
         MiniMes.Api equipment key <설비 코드>
         MiniMes.Api equipment disable <설비 코드>
+        MiniMes.Api migrate                      DB 만들기, 새 버전에 맞게 고치기
+        MiniMes.Api grant <Windows 계정>         서비스 계정에 읽기·쓰기 허용 (SQL Server)
+        MiniMes.Api import <SQLite 파일>         SQLite 데이터를 빈 SQL Server 로 옮기기
         MiniMes.Api backup <파일>
         """;
 
-    public static bool IsCommand(string[] args) => args is ["user" or "equipment" or "backup", ..];
+    public static bool IsCommand(string[] args) => args is ["user" or "equipment" or "migrate" or "grant" or "import" or "backup", ..];
 
     public static async Task<int> RunAsync(IServiceProvider services, string[] args)
     {
-        await using var scope = services.CreateAsyncScope();
-        var equipments = scope.ServiceProvider.GetRequiredService<EquipmentService>();
-        var users = scope.ServiceProvider.GetRequiredService<UserService>();
         try
         {
-            switch (args)
-            {
-                case ["user", "add", var id, var name, var roleText]
-                    when Enum.TryParse<UserRole>(roleText, true, out var role) && Enum.IsDefined(role):
-                    await users.AddAsync(id, name, role, ReadNewPassword());
-                    break;
-                case ["user", "password", var id]:
-                    await users.ChangePasswordAsync(id, ReadNewPassword());
-                    break;
-                case ["user", "disable", var id]:
-                    await users.DisableAsync(id);
-                    break;
-                case ["equipment", "add", var code, var name]:
-                    await equipments.AddAsync(code, name, ReadNewPassword("설비 키"));
-                    break;
-                case ["equipment", "key", var code]:
-                    await equipments.ChangeKeyAsync(code, ReadNewPassword("설비 키"));
-                    break;
-                case ["equipment", "disable", var code]:
-                    await equipments.DisableAsync(code);
-                    break;
-                case ["backup", var file]:
-                    var path = Path.GetFullPath(file);
-                    if (File.Exists(path)) throw new DomainException($"이미 있는 파일입니다: {path}");
-                    // 서버가 켜져 있어도 안전하게 복사된다
-                    await scope.ServiceProvider.GetRequiredService<MesDbContext>()
-                        .Database.ExecuteSqlAsync($"VACUUM INTO {path}");
-                    break;
-                default:
-                    Console.Error.WriteLine(Help);
-                    return 2;
-            }
-            Console.WriteLine("완료했습니다.");
-            return 0;
+            await Database.MigrateAsync(services);
+            return await RunCommandAsync(services, args);
         }
-        catch (DomainException ex)
+        catch (Exception ex) when (ex is DomainException or DbException)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;
         }
+    }
+
+    private static async Task<int> RunCommandAsync(IServiceProvider services, string[] args)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<MesDbContext>();
+        var equipments = scope.ServiceProvider.GetRequiredService<EquipmentService>();
+        var users = scope.ServiceProvider.GetRequiredService<UserService>();
+        switch (args)
+        {
+            case ["user", "add", var id, var name, var roleText]
+                when Enum.TryParse<UserRole>(roleText, true, out var role) && Enum.IsDefined(role):
+                await users.AddAsync(id, name, role, ReadNewPassword());
+                break;
+            case ["user", "password", var id]:
+                await users.ChangePasswordAsync(id, ReadNewPassword());
+                break;
+            case ["user", "disable", var id]:
+                await users.DisableAsync(id);
+                break;
+            case ["equipment", "add", var code, var name]:
+                await equipments.AddAsync(code, name, ReadNewPassword("설비 키"));
+                break;
+            case ["equipment", "key", var code]:
+                await equipments.ChangeKeyAsync(code, ReadNewPassword("설비 키"));
+                break;
+            case ["equipment", "disable", var code]:
+                await equipments.DisableAsync(code);
+                break;
+            case ["backup", var file]:
+                var path = Path.GetFullPath(file);
+                if (File.Exists(path)) throw new DomainException($"이미 있는 파일입니다: {path}");
+                await Database.BackupAsync(db, path);
+                break;
+            case ["migrate"]:
+                break;   // 위에서 이미 했다
+            case ["grant", var account]:
+                await Database.GrantAsync(db, account);
+                break;
+            case ["import", var source]:
+                if (db is not SqlServerMesDbContext) throw new DomainException("설정의 Database 를 SqlServer 로 바꾼 뒤 실행하세요.");
+                foreach (var (table, rows) in await SqliteImport.RunAsync(Path.GetFullPath(source), db))
+                    Console.WriteLine($"{table,-20} {rows,8:N0}행");
+                break;
+            default:
+                Console.Error.WriteLine(Help);
+                return 2;
+        }
+        Console.WriteLine("완료했습니다.");
+        return 0;
     }
 
     // 비밀번호는 명령줄에 남지 않도록 따로 입력받는다.

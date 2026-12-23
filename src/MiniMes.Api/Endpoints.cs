@@ -4,12 +4,18 @@ using MiniMes.Core.Materials;
 using MiniMes.Core.Quality;
 using MiniMes.Core.Services;
 using MiniMes.Core.WorkOrders;
+using MiniMes.Infrastructure.Persistence;
 
 namespace MiniMes.Api;
 
 // 엔드포인트는 요청을 Core 서비스에 전달하고 결과를 DTO 로 바꾸기만 한다. 규칙은 모두 Core 에 있다.
 public static class Endpoints
 {
+    /// <summary>감시 프로그램과 설치 스크립트가 확인하는 주소. 로그인 없이 부르므로 상태만 알려 준다. (EP17)</summary>
+    public static void MapHealth(this IEndpointRouteBuilder app) =>
+        app.MapGet("/health", async (MesDbContext db, CancellationToken ct) =>
+            await Database.IsUpAsync(db, ct) ? Results.Text("ok") : Results.StatusCode(503)).AllowAnonymous();
+
     public static void MapMasterData(this IEndpointRouteBuilder app)
     {
         var items = app.MapGroup("/api/items");

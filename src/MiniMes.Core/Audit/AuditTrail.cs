@@ -21,6 +21,6 @@ public class AuditTrail(IAuditRepository logs, ICurrentUser currentUser, TimePro
             UserId = userId ?? UserId,
             Action = action,
             Target = target,
-            Detail = detail,
+            Detail = AuditLog.Shorten(detail),
         });
 }

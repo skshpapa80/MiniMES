@@ -31,6 +31,11 @@ public enum AuditAction
 /// <summary>감사 로그 (TB_AUDIT_LOG) — 누가 · 언제 · 무엇을 했는지. 한 번 쓰면 바꾸지 않는다.</summary>
 public class AuditLog
 {
+    public const int MaxDetail = 300;
+
+    /// <summary>설명이 길다고 작업이 실패하면 안 된다. 넘치면 줄이고 … 를 붙인다. (EP17)</summary>
+    public static string? Shorten(string? detail) => detail?.Length > MaxDetail ? detail[..(MaxDetail - 1)] + "…" : detail;
+
     public long Id { get; init; }
     public required DateTime At { get; init; }
     public required string UserId { get; init; }
