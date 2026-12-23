@@ -3,6 +3,7 @@ using MiniMes.Core.Quality;
 using System.Net.Http.Json;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
@@ -21,6 +22,7 @@ using MiniMes.Core.Users;
 using MiniMes.Core.WorkOrders;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
+using MiniMes.Infrastructure.Persistence;
 using MiniMes.Shared;
 
 namespace MiniMes.Api.Tests;
@@ -224,7 +226,7 @@ public sealed class ApiTests : IDisposable
 
     private static readonly string[] GetUrls =
         ["/api/items", "/api/items/producible", "/api/routes", "/api/routes/steps?routeCode=R", "/api/orders", "/api/orders/open",
-         "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30",
+         "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30", "/api/board",
          "/api/items/FG-100/bom", "/api/materials", "/api/materials/A/trace",
          "/api/defect-codes", "/api/quality?from=2026-11-30&to=2026-11-30",
          "/api/calendar?from=2026-11-01&to=2026-11-30"];
@@ -667,6 +669,88 @@ public sealed class ApiTests : IDisposable
 
         var row = Assert.Single((await _api.GetQualityAsync(Today, Today)).Pareto);
         Assert.Equal((QualityService.Uncoded, "코드 없음 (EP13 이전)", 2), (row.Code, row.Name, row.Qty));
+    }
+
+    // ------------------------------------------------------------ 실시간 알림 (EP15)
+
+    private LiveUpdates Listen(ApiSession session, Action heard)
+    {
+        var live = new LiveUpdates(new LiveOptions(_factory.Server.BaseAddress, o =>
+        {
+            o.Transports = HttpTransportType.LongPolling;
+            o.HttpMessageHandlerFactory = _ => _factory.Server.CreateHandler();
+        }) { RetryDelay = TimeSpan.FromMilliseconds(100) }, session);
+        live.Changed += () => { heard(); return Task.CompletedTask; };
+        live.Start();
+        return live;
+    }
+
+    private static async Task UntilAsync(Func<bool> done)
+    {
+        for (var i = 0; i < 100 && !done(); i++) await Task.Delay(50);
+        Assert.True(done());
+    }
+
+    [Fact]
+    public async Task 저장에_성공한_변경만_알리고_로그인은_알리지_않는다()
+    {
+        var count = 0;
+        using var live = Listen(_api.Session, () => Interlocked.Increment(ref count));
+        await UntilAsync(() => live.IsLive && count == 1);   // 연결되면 한 번 읽는다
+
+        await _api.CreateOrderAsync("FG-100", 10);
+        await UntilAsync(() => count == 2);
+
+        await _api.LoginAsync("manager", _password);                                       // 감사 로그만 저장
+        await Assert.ThrowsAsync<ApiException>(() => _api.CreateOrderAsync("FG-100", 0));  // 거절
+        using (var scope = _factory.Services.CreateScope())   // DB 가 거절한 저장
+        {
+            scope.ServiceProvider.GetRequiredService<MesDbContext>().Items.Add(
+                new Item { ItemCode = "FG-100", ItemName = "중복", ItemType = ItemType.Finished });
+            await Assert.ThrowsAsync<DuplicateKeyException>(() => scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync());
+        }
+        await _api.GetBoardAsync();
+        await Task.Delay(700);
+        Assert.Equal(2, count);
+    }
+
+    [Fact]
+    public async Task 한꺼번에_바뀌면_알림을_모으고_마지막_변경은_놓치지_않는다()
+    {
+        int count = 0, seen = 0;
+        using var live = Listen(_api.Session, () =>
+        {
+            Interlocked.Increment(ref count);
+            seen = _api.GetOrdersAsync().GetAwaiter().GetResult().Count;
+        });
+        await UntilAsync(() => live.IsLive && count == 1);
+        for (var i = 0; i < 40; i++) await _api.CreateOrderAsync("FG-100", 1);
+        await UntilAsync(() => seen == 40);
+        Assert.InRange(count, 2, 20);
+    }
+
+    [Fact]
+    public async Task 로그인하지_않으면_알림에_연결할_수_없다()
+    {
+        const string negotiate = LiveSignal.Url + "/negotiate?negotiateVersion=1";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().PostAsync(negotiate, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _http.PostAsync(negotiate, null)).StatusCode);
+
+        using var live = Listen(new ApiSession(), () => { });
+        await Task.Delay(500);
+        Assert.False(live.IsLive);
+    }
+
+    [Fact]
+    public async Task 현황판은_진행_중인_작업지시와_설비를_보여_준다()
+    {
+        var order = await StartedOrderAsync();
+        await _api.CreateOrderAsync("FG-100", 10);   // 시작하지 않은 지시
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 50);
+        await _api.TrackInAsync(lot.LotId, "smt-01");
+        var board = await _api.GetBoardAsync();
+        Assert.Equal((order.OrderNo, "센서 모듈", 100), (board.Orders.Single().OrderNo, board.Orders[0].ItemName, board.Orders[0].GoalQty));
+        Assert.Equal((EquipmentState.Running, lot.LotId), (board.Equipments.Single().State, board.Equipments[0].LotId));
     }
 
     // ------------------------------------------------------------ 근무 달력 (EP14)

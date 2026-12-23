@@ -10,6 +10,8 @@ public static class DependencyInjection
     {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(new MesApiClient(http));
+        services.AddSingleton(new LiveOptions(http.BaseAddress!));
+        services.AddSingleton(sp => new LiveUpdates(sp.GetRequiredService<LiveOptions>(), sp.GetRequiredService<MesApiClient>().Session));
         services.AddSingleton<LoginViewModel>();
         services.AddSingleton<ItemsViewModel>();
         services.AddSingleton<RoutesViewModel>();

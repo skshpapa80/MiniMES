@@ -1,0 +1,5 @@
+<span id="live" class="live @(IsLive ? "on" : "")" role="status">@(IsLive ? "● 실시간" : "○ 연결 끊김 · 10초마다 확인")</span>
+
+@code {
+    [Parameter, EditorRequired] public bool IsLive { get; set; }
+}

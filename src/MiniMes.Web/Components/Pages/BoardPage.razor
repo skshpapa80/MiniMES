@@ -1,0 +1,78 @@
+@page "/board"
+@layout EmptyLayout
+@attribute [Authorize]
+@inherits LivePage
+<PageTitle>현황판 - Mini-MES</PageTitle>
+
+<div class="board @(IsError ? "stale" : "")">
+    <header>
+        <h1>생산 현황 <small>@_data?.Today.Date.ToString("M월 d일")</small></h1>
+        <LiveBadge IsLive="Live.IsLive" />
+        <span id="updated">@(_data == null ? "" : $"갱신 {_data.Today.UpdatedAt:HH:mm:ss}")</span>
+        <a href="/">메뉴</a>
+    </header>
+    @if (IsError)
+    {
+        <p id="message" class="alarm" role="alert">@Message @(_data == null ? "" : $"아래는 {_data.Today.UpdatedAt:HH:mm:ss} 기준입니다.")</p>
+    }
+
+    @if (_data is { Today: var today })
+    {
+        <p class="plan" id="plan">@today.Plan.Summary</p>
+        <div class="kpis">
+            <div class="main @(today.Day.Oee >= DashboardService.TargetOee ? "good" : "")"><span>OEE</span><b id="oee">@Display.Percent(today.Day.Oee)</b></div>
+            <div><span>가동률</span><b>@Display.Percent(today.Day.Availability)</b></div>
+            <div><span>성능</span><b>@Display.Percent(today.Day.Performance)</b></div>
+            <div><span>품질</span><b>@Display.Percent(today.Day.Quality)</b></div>
+            <div><span>완성</span><b id="finished">@today.FinishedGood.ToString("N0")</b></div>
+            <div><span>불량</span><b id="defect">@today.Defect.ToString("N0")</b></div>
+        </div>
+
+        <h2>설비</h2>
+        <div class="equipments">
+            @foreach (var e in _data.Equipments)
+            {
+                <div id="eq-@e.Code" class="equipment @e.State.ToString().ToLowerInvariant()" @key="e.Code">
+                    <b>@e.Code</b>
+                    <strong>@e.State.Text()</strong>
+                    <span>@(e.LotId == null ? e.Detail : $"{e.LotId} · {e.Detail} {e.Qty}개")</span>
+                    <small>@Since(e)</small>
+                </div>
+            }
+        </div>
+
+        <h2>진행 중인 작업지시</h2>
+        <div class="orders">
+            @foreach (var o in _data.Orders)
+            {
+                <div class="order" id="order-@o.OrderNo" @key="o.OrderNo">
+                    <span>@o.OrderNo · @o.ItemName</span>
+                    <progress max="1" value="@o.Progress.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-label="@o.OrderNo"></progress>
+                    <b>@($"{o.GoodQty:N0} / {o.GoalQty:N0}") <small>@Display.Percent(o.Progress)</small></b>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private BoardData? _data;
+    private int _request;
+
+    protected override async Task LoadAsync()
+    {
+        var request = ++_request;
+        var data = await Api.GetBoardAsync();
+        if (request != _request) return;   // 더 늦게 시작한 조회가 있으면 버린다
+        _data = data;
+        Show("");
+    }
+
+    private static string Since(EquipmentStatus e) => e switch
+    {
+        { Since: null } => "",
+        { State: EquipmentState.Running } => $"{e.Since:HH:mm} 투입",
+        { State: EquipmentState.Stopped } => $"{e.Since:HH:mm} 부터",
+        _ => $"마지막 완료 {e.Since:MM-dd HH:mm}",
+    };
+}

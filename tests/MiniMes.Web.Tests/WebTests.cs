@@ -4,6 +4,7 @@ using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
@@ -31,6 +32,7 @@ public sealed class WebTests : BunitContext
     private readonly MesApiClient _api;
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 11, 30, 9, 0, 0, TimeSpan.Zero));
     private readonly BreakableHandler _network;
+    private readonly LiveNetwork _live = new();
     private readonly ApiSession _session = new();
 
     public WebTests()
@@ -56,6 +58,13 @@ public sealed class WebTests : BunitContext
         _session.SignIn(_api.Session.Token!, "김관리", UserRole.Manager);
         Services.AddSingleton(new MesApiClient(_factory.CreateDefaultClient(_network), _session));
         Services.AddSingleton<TimeProvider>(_clock);
+        Services.AddSingleton(_session);
+        Services.AddSingleton(new LiveOptions(_factory.Server.BaseAddress, o =>
+        {
+            o.Transports = HttpTransportType.LongPolling;   // 메모리 서버에는 진짜 소켓이 없다
+            o.HttpMessageHandlerFactory = _ => _live.CreateHandler(_factory.Server.CreateHandler());
+        }) { RetryDelay = TimeSpan.FromMilliseconds(100) });
+        Services.AddTransient<LiveUpdates>();
     }
 
     protected override void Dispose(bool disposing)
@@ -78,6 +87,26 @@ public sealed class WebTests : BunitContext
             if (Broken) throw new HttpRequestException("refused");
             if (Before != null) await Before(request);
             return await base.SendAsync(request, ct);
+        }
+    }
+
+    /// <summary>실시간 연결이 쓰는 통신. 끊으면 기다리던 요청까지 바로 실패한다.</summary>
+    private sealed class LiveNetwork
+    {
+        private CancellationTokenSource _up = new();
+        public void Break() => _up.Cancel();
+        public void Repair() => _up = new();
+        public HttpMessageHandler CreateHandler(HttpMessageHandler inner) => new Handler(this) { InnerHandler = inner };
+
+        private sealed class Handler(LiveNetwork network) : DelegatingHandler
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+            {
+                var up = network._up.Token;
+                using var both = CancellationTokenSource.CreateLinkedTokenSource(ct, up);
+                try { return await base.SendAsync(request, both.Token); }
+                catch (OperationCanceledException) when (up.IsCancellationRequested) { throw new HttpRequestException("broken"); }
+            }
         }
     }
 
@@ -294,8 +323,9 @@ public sealed class WebTests : BunitContext
     }
 
     [Fact]
-    public async Task 대시보드는_10초마다_갱신하고_닫으면_멈춘다()
+    public async Task 연결이_끊어지면_대시보드는_10초마다_갱신하고_닫으면_멈춘다()
     {
+        _live.Break();
         var page = Render<DashboardPage>();
         page.WaitForElement("#oee");
         Assert.Equal("-", Text(page, "#oee"));
@@ -319,7 +349,7 @@ public sealed class WebTests : BunitContext
     public async Task 늦게_도착한_이전_날짜의_결과는_버린다()
     {
         var page = Render<DashboardPage>();
-        page.WaitForElement("#oee");
+        Wait(page, "#live", "● 실시간");
 
         var slow = new TaskCompletionSource();
         _network.Before = r => r.RequestUri!.Query.Contains("2026-11-20") ? slow.Task : Task.CompletedTask;
@@ -444,6 +474,48 @@ public sealed class WebTests : BunitContext
 
         _session.SignIn(_api.Session.Token!, "이작업", UserRole.Operator);
         Assert.Empty(Render<MaterialsPage>().FindAll("#receive"));
+    }
+
+    // ------------------------------------------------------------ 실시간 현황판 (EP15)
+
+    [Fact]
+    public async Task 다른_단말이_바꾸면_새로_고침_없이_현황판이_바뀐다()
+    {
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 50);
+        var page = Render<BoardPage>();
+        Wait(page, "#live", "● 실시간");
+        Wait(page, $"#order-{order.OrderNo}", "0 / 100");
+        Assert.Empty(page.FindAll(".equipment"));
+
+        await _api.TrackInAsync(lot.LotId, "SMT-01");   // 시계는 멈춰 있으므로 타이머로는 바뀌지 않는다
+        Wait(page, "#eq-SMT-01", "가동");
+        Wait(page, "#eq-SMT-01", lot.LotId);
+
+        await _api.TrackOutAsync(lot.LotId, new DefectCount("SOLDER", 3));
+        Wait(page, "#eq-SMT-01", "대기");
+        Wait(page, "#defect", "3");
+    }
+
+    [Fact]
+    public async Task 끊어지면_낡은_값이라고_알리고_다시_연결되면_놓친_변경을_읽는다()
+    {
+        var page = Render<BoardPage>();
+        Wait(page, "#live", "● 실시간");
+
+        _network.Broken = true;
+        _live.Break();
+        Wait(page, "#live", "○ 연결 끊김");
+        Wait(page, "#message", "기준입니다");
+        Assert.Contains("stale", page.Find(".board").ClassName);
+        Assert.NotEmpty(page.FindAll("#oee"));   // 마지막 값은 남긴다
+
+        var order = await StartedOrderAsync();   // 끊어진 동안 다른 단말이 바꿈
+        _network.Broken = false;
+        _live.Repair();
+        Wait(page, "#live", "● 실시간");
+        Wait(page, ".orders", order.OrderNo);
+        Assert.DoesNotContain("stale", page.Find(".board").ClassName);
     }
 
     // ------------------------------------------------------------ 근무 달력 (EP14)

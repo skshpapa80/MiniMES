@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http.Connections;
 using MiniMes.Api;
 using MiniMes.ApiClient;
 using MiniMes.Core.Services;
@@ -36,6 +37,11 @@ public sealed class TestServer : IDisposable
 
         var client = new ServiceCollection().AddMiniMesWpf(_factory.CreateClient());
         if (clock != null) client.AddSingleton(clock);
+        client.AddSingleton(new LiveOptions(_factory.Server.BaseAddress, o =>
+        {
+            o.Transports = HttpTransportType.LongPolling;   // 메모리 서버에는 진짜 소켓이 없다
+            o.HttpMessageHandlerFactory = _ => _factory.Server.CreateHandler();
+        }) { RetryDelay = TimeSpan.FromMilliseconds(100) });
         Client = client.BuildServiceProvider(validateScopes: true);
 
         // 화면 테스트는 관리자로 로그인한 상태에서 시작한다

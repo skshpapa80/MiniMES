@@ -16,9 +16,12 @@ builder.WebHost.UseStaticWebAssets();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddWebLogin();
+var api = new Uri(builder.Configuration["ApiUrl"] ?? "http://localhost:5080");
+builder.Services.AddSingleton(new LiveOptions(api));
+builder.Services.AddTransient<LiveUpdates>();   // 화면마다 하나
 builder.Services.AddHttpClient<MesApiClient>(http =>
 {
-    http.BaseAddress = new Uri(builder.Configuration["ApiUrl"] ?? "http://localhost:5080");
+    http.BaseAddress = api;
     http.Timeout = TimeSpan.FromSeconds(15);
 });
 

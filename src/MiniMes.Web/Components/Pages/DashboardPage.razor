@@ -1,14 +1,13 @@
 @page "/dashboard"
 @attribute [Authorize]
-@inherits MesPage
-@implements IDisposable
-@inject TimeProvider Clock
+@inherits LivePage
 <PageTitle>대시보드 - Mini-MES</PageTitle>
 
 <h1>대시보드</h1>
 <div class="actions">
     <label>날짜 <input id="date" type="date" value="@_date.ToString("yyyy-MM-dd")" @onchange="ChangeDateAsync" /></label>
     <button id="refresh" @onclick="() => TryAsync(LoadAsync)">새로 고침</button>
+    <LiveBadge IsLive="Live.IsLive" />
     <span class="muted right">@(_data == null ? "" : $"갱신 {_data.UpdatedAt:HH:mm:ss}")</span>
 </div>
 <p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
@@ -72,7 +71,6 @@
 }
 
 @code {
-    private readonly CancellationTokenSource _closed = new();
     private DateTime _today, _date;
     private DashboardData? _data;
     private int _request;
@@ -81,23 +79,6 @@
     {
         _today = _date = Clock.GetLocalNow().Date;
         await base.OnInitializedAsync();
-        _ = RefreshLoopAsync();
-    }
-
-    /// <summary>화면이 열려 있는 동안 10초마다 새로 고친다.</summary>
-    private async Task RefreshLoopAsync()
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10), Clock);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(_closed.Token))
-                await InvokeAsync(async () =>
-                {
-                    await TryAsync(LoadAsync);
-                    StateHasChanged();
-                });
-        }
-        catch (OperationCanceledException) { /* 화면을 닫음 */ }
     }
 
     protected override async Task LoadAsync()
@@ -119,11 +100,5 @@
         if (!DateTime.TryParse(e.Value?.ToString(), out var date)) return Task.CompletedTask;
         _date = date.Date;
         return TryAsync(LoadAsync);
-    }
-
-    public void Dispose()
-    {
-        _closed.Cancel();
-        _closed.Dispose();
     }
 }

@@ -35,6 +35,7 @@
 - **Lot 추적** — 규칙 기반 Lot 번호, 공정 투입(Track-in)·완료(Track-out), 이력
 - **POP** — 바코드 스캔으로 투입·완료
 - **대시보드** — 작업지시 현황과 OEE(가동률 × 성능 × 품질)
+- **실시간 현황판** — 저장되는 순간 SignalR 로 알려 현장 TV 화면(`/board`), 웹·WPF 대시보드가 스스로 갱신. 끊어지면 표시하고 자동 재연결
 - **근무 달력** — 요일별 근무 시간, 휴식, 휴일·특근, 설비별 계획 정지. OEE 는 이 계획 시간 안에서만 계산 (자정을 넘기는 근무조는 지원하지 않음)
 - **로그인과 권한** — 관리자/작업자, 5회 실패 시 5분 잠금, 계정 차단 즉시 반영
 - **작업자 기록 · 감사 로그** — Lot 이력에 투입자·완료자, 등록·상태 변경·로그인·계정 관리 기록 (관리자 전용 변경 기록 화면)
@@ -57,15 +58,15 @@ MiniMes.slnx
 │  ├─ MiniMes.Contracts            서버와 화면이 주고받는 DTO, JSON 규칙
 │  ├─ MiniMes.Api                  ASP.NET Core Web API 서버 + 관리 명령(사용자, 백업)
 │  ├─ MiniMes.ApiClient            API 호출 코드 (WPF, Blazor 공용)
-│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 원자재, 품질 분석, 대시보드, 근무 달력, 변경 기록)
+│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 원자재, 품질 분석, 대시보드, 현황판, 근무 달력, 변경 기록)
 │  ├─ MiniMes.Wpf                  WPF 화면 (품목 관리, 공정 루트, 작업지시, Lot 관리, POP, 대시보드)
 │  └─ Shared                       Api 와 Web 이 함께 쓰는 코드 (HTTPS 강제)
 ├─ tests/
-│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량 단위 테스트 33개
+│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태 단위 테스트 42개
 │  ├─ MiniMes.Infrastructure.Tests SQLite 메모리 DB 테스트 8개
-│  ├─ MiniMes.Wpf.Tests            ViewModel 테스트 65개 (API 서버를 메모리에 띄워 HTTP 로 연결)
-│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질·근무 달력 테스트 48개
-│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 30개 (bUnit)
+│  ├─ MiniMes.Wpf.Tests            ViewModel 테스트 66개 (API 서버를 메모리에 띄워 HTTP 로 연결)
+│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질·근무 달력·실시간 알림 테스트 52개
+│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 32개 (bUnit)
 └─ deploy/                         배포 스크립트와 안내
 ```
 

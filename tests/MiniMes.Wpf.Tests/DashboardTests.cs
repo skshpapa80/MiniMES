@@ -91,6 +91,34 @@ public sealed class DashboardTests : IDisposable
     }
 
     [Fact]
+    public async Task 서버가_알리면_다시_읽고_멈추면_받지_않는다()
+    {
+        var vm = await OpenAsync();
+        Assert.Contains("연결 끊김", vm.LiveText);
+        vm.Live.Changed += vm.OpenAsync;   // 화면(DashboardView)이 하는 일
+        vm.Live.Start();
+        await UntilAsync(() => vm.LiveText == "● 실시간");
+
+        var lot = await NewLotAsync(50);
+        await DoAsync<LotService, LotInfo>(s => s.TrackInAsync(lot.LotId, "SMT-01"));
+        await UntilAsync(() => vm.Data!.RunningLots == 1);
+
+        vm.Live.Stop();
+        await DoAsync<LotService, LotInfo>(s => s.TrackOutAsync(lot.LotId, []));
+        await Task.Delay(600);
+        Assert.Equal(1, vm.Data!.RunningLots);
+
+        vm.Live.Start();   // 다시 열면 놓친 변경까지 읽는다
+        await UntilAsync(() => vm.Data!.RunningLots == 0);
+    }
+
+    private static async Task UntilAsync(Func<bool> done)
+    {
+        for (var i = 0; i < 100 && !done(); i++) await Task.Delay(50);
+        Assert.True(done());
+    }
+
+    [Fact]
     public async Task 점심과_계획_정지는_OEE에서_빠진다()
     {
         await DoAsync<CalendarService, object>(async s => await s.AddStopAsync(_clock.Now.Date.AddHours(14), _clock.Now.Date.AddHours(18), "smt-01", "정기 점검"));

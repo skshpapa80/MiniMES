@@ -28,6 +28,8 @@
             <DatePicker SelectedDate="{Binding Date, Mode=TwoWay}" Width="150" VerticalAlignment="Center" AutomationProperties.AutomationId="Date" />
             <Button Content="새로 고침" Command="{Binding RefreshCommand}" Style="{StaticResource Action}"
                     Margin="10,0,0,0" AutomationProperties.AutomationId="Refresh" />
+            <TextBlock Text="{Binding LiveText}" Foreground="#0369A1" FontWeight="SemiBold" VerticalAlignment="Center"
+                       Margin="14,0,0,0" AutomationProperties.AutomationId="Live" />
             <TextBlock Text="{Binding Data.UpdatedAt, StringFormat='갱신 {0:HH:mm:ss}'}" AutomationProperties.AutomationId="UpdatedAt" Foreground="#64748B"
                        VerticalAlignment="Center" HorizontalAlignment="Right" />
         </DockPanel>

@@ -105,8 +105,11 @@ public static class Endpoints
         edit.MapDelete("/stops/{id:int}", (int id, CalendarService s) => s.RemoveStopAsync(id));
     }
 
-    public static void MapDashboard(this IEndpointRouteBuilder app) =>
+    public static void MapDashboard(this IEndpointRouteBuilder app)
+    {
         app.MapGet("/api/dashboard", (DateOnly date, DashboardService s) => s.GetAsync(date.ToDateTime(TimeOnly.MinValue)));
+        app.MapGet("/api/board", (BoardService s) => s.GetAsync());
+    }
 
     // 조회만 있다. 기록을 고치거나 지우는 주소는 만들지 않는다.
     public static void MapAudit(this IEndpointRouteBuilder app) =>

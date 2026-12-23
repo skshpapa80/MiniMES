@@ -118,6 +118,9 @@ public class MesApiClient(HttpClient http, ApiSession? session = null)
     public Task<MaterialTraceDto> TraceMaterialAsync(string materialLotId) =>
         GetAsync<MaterialTraceDto>($"api/materials/{Uri.EscapeDataString(materialLotId.Trim())}/trace");
 
+    // 현황판 (EP15)
+    public Task<BoardData> GetBoardAsync() => GetAsync<BoardData>("api/board");
+
     // 감사 로그 (관리자)
     public Task<IReadOnlyList<AuditLog>> GetAuditAsync(DateTime date, string? userId = null) =>
         GetAsync<IReadOnlyList<AuditLog>>($"api/audit?date={date:yyyy-MM-dd}"

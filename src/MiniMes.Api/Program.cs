@@ -18,12 +18,14 @@ builder.Services.AddScoped<MasterDataService>();
 builder.Services.AddScoped<WorkOrderService>();
 builder.Services.AddScoped<LotService>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<BoardService>();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<MaterialService>();
 builder.Services.AddScoped<QualityService>();
 builder.Services.AddScoped<CalendarService>();
 builder.Services.AddSingleton<ScopedRunner>();
 builder.Services.AddMesAuth();
+builder.Services.AddLiveBoard();
 
 builder.Services.ConfigureHttpJsonOptions(o => MesJson.Configure(o.SerializerOptions));
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);   // 형식 오류도 같은 방식으로 안내
@@ -49,6 +51,7 @@ app.MapAudit();
 app.MapMaterials();
 app.MapQuality();
 app.MapCalendar();
+app.MapLiveBoard();
 app.Run();
 return 0;
 

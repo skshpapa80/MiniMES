@@ -1,5 +1,6 @@
 using MiniMes.Core.Audit;
 using MiniMes.Core.Lots;
+using MiniMes.Core.Services;
 using MiniMes.Core.WorkOrders;
 
 namespace MiniMes.Web;
@@ -27,6 +28,15 @@ public static class Display
         LotStatus.Waiting => "대기",
         LotStatus.Running => "진행",
         LotStatus.Finished => "종료",
+        _ => "",
+    };
+
+    public static string Text(this EquipmentState state) => state switch
+    {
+        EquipmentState.Running => "가동",
+        EquipmentState.Idle => "대기",
+        EquipmentState.Stopped => "계획 정지",
+        EquipmentState.Off => "휴식",
         _ => "",
     };
 
