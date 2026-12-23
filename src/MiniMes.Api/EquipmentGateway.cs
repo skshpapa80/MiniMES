@@ -140,6 +140,23 @@ public class EquipmentIdentity
     public string? UserId => Code == null ? null : "eq:" + Code;   // 사용자 아이디에는 ':' 를 쓸 수 없다
 }
 
+/// <summary>
+/// 정지 명령이 겹쳐도 한 번만 멈춘다. MQTT 서버는 동시에 두 번 멈추면 ObjectDisposedException 을 낼 수 있다.
+/// (테스트 서버는 끌 때 정지를 두 번 부른다)
+/// </summary>
+public class StopOnce(IHostedService inner) : IHostedService
+{
+    private readonly Lock _lock = new();
+    private Task? _stop;
+
+    public Task StartAsync(CancellationToken ct) => inner.StartAsync(ct);
+
+    public Task StopAsync(CancellationToken ct)
+    {
+        lock (_lock) return _stop ??= inner.StopAsync(ct);
+    }
+}
+
 public static class EquipmentExtensions
 {
     public static void AddEquipment(this IServiceCollection services)
@@ -149,6 +166,9 @@ public static class EquipmentExtensions
         services.AddSingleton<EquipmentGateway>();
         services.AddSingleton<IEquipmentConnections>(sp => sp.GetRequiredService<EquipmentGateway>());
         services.AddHostedMqttServer(o => o.WithoutDefaultEndpoint());   // 별도 포트(1883)를 열지 않는다
+        var mqtt = services.Last(x => x.ServiceType == typeof(IHostedService));
+        services.Remove(mqtt);
+        services.AddSingleton<IHostedService>(sp => new StopOnce((IHostedService)mqtt.ImplementationFactory!(sp)));
         services.AddMqttConnectionHandler();
         services.AddConnections();
     }

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using MiniMes.ApiClient;
 using MiniMes.Contracts;
 using MiniMes.Core.Abstractions;
@@ -18,6 +19,7 @@ using MiniMes.Simulator;
 using MQTTnet;
 using MQTTnet.Formatter;
 using MQTTnet.Protocol;
+using MQTTnet.Server;
 
 namespace MiniMes.Api.Tests;
 
@@ -123,6 +125,27 @@ public sealed class EquipmentTests : IAsyncLifetime
 
     private async Task<EquipmentInfo> InfoAsync(string code) =>
         (await _api.GetEquipmentAsync()).Equipments.Single(x => x.Code == code);
+
+    private sealed class CountingService : IHostedService
+    {
+        public int Stops;
+        public Task StartAsync(CancellationToken ct) => Task.CompletedTask;
+        public Task StopAsync(CancellationToken ct) => Task.Delay(20 * Interlocked.Increment(ref Stops), ct);
+    }
+
+    [Fact]
+    public async Task 정지_명령이_겹쳐도_MQTT_서버는_한_번만_멈춘다()
+    {
+        var inner = new CountingService();
+        var once = new StopOnce(inner);
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => once.StopAsync(default))));
+        Assert.Equal(1, inner.Stops);
+
+        var mqtt = _factory.Services.GetRequiredService<MqttServer>();
+        Assert.True(mqtt.IsStarted);
+        await _factory.Services.GetServices<IHostedService>().OfType<StopOnce>().Single().StopAsync(default);
+        Assert.False(mqtt.IsStarted);   // 진짜 MQTT 서버를 감싸고 있다
+    }
 
     [Fact]
     public async Task 설비의_투입과_완료가_일어난_시각과_설비_이름으로_남는다()

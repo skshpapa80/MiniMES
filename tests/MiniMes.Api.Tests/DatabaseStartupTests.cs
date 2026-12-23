@@ -55,7 +55,7 @@ public sealed class DatabaseStartupTests : IDisposable
     public async Task DB가_늦게_준비되면_기다렸다가_시작한다()
     {
         var connection = $"{Server};Database={_name}";
-        await Create(connection, 0).StartAsync(default);   // 없던 DB 를 만든다
+        await Create(connection, 60).StartAsync(default);   // 없던 DB 를 만든다
         await ExecuteAsync($"ALTER DATABASE [{_name}] SET OFFLINE WITH ROLLBACK IMMEDIATE");
 
         var log = new ListLogger();
@@ -68,7 +68,7 @@ public sealed class DatabaseStartupTests : IDisposable
         await ExecuteAsync($"ALTER DATABASE [{_name}] SET ONLINE");
         await start.WaitAsync(TimeSpan.FromSeconds(30));
         // 새 DB 를 만들려고 하면 안 된다. 권한이 없는 서비스 계정이라면 거기서 멈춰 버린다.
-        Assert.All(log.Lines.Where(x => x.StartsWith("Warning")), x => Assert.Contains("SQL 4060", x));
+        Assert.All(log.Lines.Where(x => x.StartsWith("Warning")), x => Assert.Matches("SQL (4060|233):", x));   // 233: 꺼진 DB 에 로그인하다 연결이 끊긴 경우
         Assert.Contains(log.Lines, x => x.StartsWith("Warning"));
     }
 
@@ -76,7 +76,7 @@ public sealed class DatabaseStartupTests : IDisposable
     public async Task 정한_시간까지만_기다린다()
     {
         var connection = $"{Server};Database={_name}";
-        await Create(connection, 0).StartAsync(default);
+        await Create(connection, 60).StartAsync(default);
         await ExecuteAsync($"ALTER DATABASE [{_name}] SET OFFLINE WITH ROLLBACK IMMEDIATE");
         try
         {
