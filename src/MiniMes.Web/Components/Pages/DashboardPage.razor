@@ -15,6 +15,13 @@
 
 @if (_data != null)
 {
+    <p class="plan @(_data.Plan.IsWorking ? "" : "off")">
+        <span id="plan">@_data.Plan.Summary</span>
+        @foreach (var s in _data.Stops)
+        {
+            <span class="stop">계획 정지 @s.From.ToString("HH:mm")~@s.To.ToString("HH:mm") @(s.Equipment ?? "전체") · @s.Reason</span>
+        }
+    </p>
     <div class="cards">
         <div><span>OEE</span><b id="oee">@Display.Percent(_data.Day.Oee)</b></div>
         <div><span>가동률</span><b>@Display.Percent(_data.Day.Availability)</b></div>
@@ -32,12 +39,13 @@
                 <summary>표로 보기</summary>
                 <div class="scroll">
                 <table id="hours">
-                    <thead><tr><th>시각</th><th>가동률</th><th>성능</th><th>품질</th><th>OEE</th></tr></thead>
+                    <thead><tr><th>시각</th><th>계획</th><th>가동률</th><th>성능</th><th>품질</th><th>OEE</th></tr></thead>
                     <tbody>
                     @foreach (var h in _data.Hours)
                     {
                         <tr @key="h.Hour">
                             <td>@(h.Hour)시</td>
+                            <td>@(h.PlannedMinutes)분</td>
                             <td>@Display.Percent(h.Result.Availability)</td>
                             <td>@Display.Percent(h.Result.Performance)</td>
                             <td>@Display.Percent(h.Result.Quality)</td>

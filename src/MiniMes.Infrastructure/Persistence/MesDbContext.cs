@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MiniMes.Core.Audit;
+using MiniMes.Core.Calendar;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
@@ -21,6 +22,10 @@ public class MesDbContext(DbContextOptions<MesDbContext> options) : DbContext(op
     public DbSet<BomLine> BomLines => Set<BomLine>();
     public DbSet<MaterialLot> MaterialLots => Set<MaterialLot>();
     public DbSet<DefectCode> DefectCodes => Set<DefectCode>();
+    public DbSet<WorkPattern> WorkPatterns => Set<WorkPattern>();
+    public DbSet<WorkBreak> WorkBreaks => Set<WorkBreak>();
+    public DbSet<SpecialDay> SpecialDays => Set<SpecialDay>();
+    public DbSet<PlannedStop> PlannedStops => Set<PlannedStop>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

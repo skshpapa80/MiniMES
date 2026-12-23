@@ -60,6 +60,171 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
                     b.ToTable("TB_AUDIT_LOG", (string)null);
                 });
 
+            modelBuilder.Entity("MiniMes.Core.Calendar.PlannedStop", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("STOP_ID");
+
+                    b.Property<string>("Equipment")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("EQP_CD");
+
+                    b.Property<DateTime>("From")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("FROM_DT");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("REASON");
+
+                    b.Property<DateTime>("To")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("TO_DT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TB_PLANNED_STOP", (string)null);
+                });
+
+            modelBuilder.Entity("MiniMes.Core.Calendar.SpecialDay", b =>
+                {
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("WORK_DT");
+
+                    b.Property<TimeOnly?>("End")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("END_TM");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DAY_NM");
+
+                    b.Property<TimeOnly?>("Start")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("START_TM");
+
+                    b.HasKey("Date");
+
+                    b.ToTable("TB_SPECIAL_DAY", (string)null);
+                });
+
+            modelBuilder.Entity("MiniMes.Core.Calendar.WorkBreak", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("BREAK_ID");
+
+                    b.Property<TimeOnly>("End")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("END_TM");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("BREAK_NM");
+
+                    b.Property<TimeOnly>("Start")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("START_TM");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TB_WORK_BREAK", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            End = new TimeOnly(13, 0, 0),
+                            Name = "점심",
+                            Start = new TimeOnly(12, 0, 0)
+                        });
+                });
+
+            modelBuilder.Entity("MiniMes.Core.Calendar.WorkPattern", b =>
+                {
+                    b.Property<int>("Day")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("DAY_OF_WEEK");
+
+                    b.Property<TimeOnly>("End")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("END_TM");
+
+                    b.Property<bool>("IsWorking")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("WORK_YN");
+
+                    b.Property<TimeOnly>("Start")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("START_TM");
+
+                    b.HasKey("Day");
+
+                    b.ToTable("TB_WORK_PATTERN", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Day = 0,
+                            End = new TimeOnly(18, 0, 0),
+                            IsWorking = false,
+                            Start = new TimeOnly(9, 0, 0)
+                        },
+                        new
+                        {
+                            Day = 1,
+                            End = new TimeOnly(18, 0, 0),
+                            IsWorking = true,
+                            Start = new TimeOnly(9, 0, 0)
+                        },
+                        new
+                        {
+                            Day = 2,
+                            End = new TimeOnly(18, 0, 0),
+                            IsWorking = true,
+                            Start = new TimeOnly(9, 0, 0)
+                        },
+                        new
+                        {
+                            Day = 3,
+                            End = new TimeOnly(18, 0, 0),
+                            IsWorking = true,
+                            Start = new TimeOnly(9, 0, 0)
+                        },
+                        new
+                        {
+                            Day = 4,
+                            End = new TimeOnly(18, 0, 0),
+                            IsWorking = true,
+                            Start = new TimeOnly(9, 0, 0)
+                        },
+                        new
+                        {
+                            Day = 5,
+                            End = new TimeOnly(18, 0, 0),
+                            IsWorking = true,
+                            Start = new TimeOnly(9, 0, 0)
+                        },
+                        new
+                        {
+                            Day = 6,
+                            End = new TimeOnly(18, 0, 0),
+                            IsWorking = false,
+                            Start = new TimeOnly(9, 0, 0)
+                        });
+                });
+
             modelBuilder.Entity("MiniMes.Core.Items.Item", b =>
                 {
                     b.Property<string>("ItemCode")

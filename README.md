@@ -35,6 +35,7 @@
 - **Lot 추적** — 규칙 기반 Lot 번호, 공정 투입(Track-in)·완료(Track-out), 이력
 - **POP** — 바코드 스캔으로 투입·완료
 - **대시보드** — 작업지시 현황과 OEE(가동률 × 성능 × 품질)
+- **근무 달력** — 요일별 근무 시간, 휴식, 휴일·특근, 설비별 계획 정지. OEE 는 이 계획 시간 안에서만 계산 (자정을 넘기는 근무조는 지원하지 않음)
 - **로그인과 권한** — 관리자/작업자, 5회 실패 시 5분 잠금, 계정 차단 즉시 반영
 - **작업자 기록 · 감사 로그** — Lot 이력에 투입자·완료자, 등록·상태 변경·로그인·계정 관리 기록 (관리자 전용 변경 기록 화면)
 - **BOM · 원자재 Lot 추적** — 공정 단위 BOM, 원자재 입고와 잔량, 투입 시 원자재 Lot 스캔, 제품 ↔ 원자재 양방향 추적
@@ -56,15 +57,15 @@ MiniMes.slnx
 │  ├─ MiniMes.Contracts            서버와 화면이 주고받는 DTO, JSON 규칙
 │  ├─ MiniMes.Api                  ASP.NET Core Web API 서버 + 관리 명령(사용자, 백업)
 │  ├─ MiniMes.ApiClient            API 호출 코드 (WPF, Blazor 공용)
-│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 원자재, 품질 분석, 대시보드, 변경 기록)
+│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 원자재, 품질 분석, 대시보드, 근무 달력, 변경 기록)
 │  ├─ MiniMes.Wpf                  WPF 화면 (품목 관리, 공정 루트, 작업지시, Lot 관리, POP, 대시보드)
 │  └─ Shared                       Api 와 Web 이 함께 쓰는 코드 (HTTPS 강제)
 ├─ tests/
-│  ├─ MiniMes.Core.Tests           도메인·OEE·원자재·불량 단위 테스트 24개
+│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량 단위 테스트 33개
 │  ├─ MiniMes.Infrastructure.Tests SQLite 메모리 DB 테스트 8개
-│  ├─ MiniMes.Wpf.Tests            ViewModel 테스트 62개 (API 서버를 메모리에 띄워 HTTP 로 연결)
-│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질 테스트 46개
-│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 28개 (bUnit)
+│  ├─ MiniMes.Wpf.Tests            ViewModel 테스트 65개 (API 서버를 메모리에 띄워 HTTP 로 연결)
+│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질·근무 달력 테스트 48개
+│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 30개 (bUnit)
 └─ deploy/                         배포 스크립트와 안내
 ```
 
@@ -79,6 +80,7 @@ MiniMes.slnx
 | `Audit/AuditLog.cs`, `AuditTrail.cs` | 감사 로그, 변경과 함께 기록하기 | TB_AUDIT_LOG |
 | `Materials/Material.cs` | BOM, 원자재 Lot과 잔량, 투입 원자재, 필요량 나누기 `MaterialAllocator` | TB_BOM, TB_MATERIAL_LOT, TB_LOT_MATERIAL |
 | `Quality/Defect.cs` | 불량 코드, Lot 불량 기록, 불량 합계 규칙 `DefectRules` | TB_DEFECT_CODE, TB_LOT_DEFECT |
+| `Calendar/WorkCalendar.cs` | 근무 시간·휴식·휴일·계획 정지, 계획 구간 만들기 | TB_WORK_PATTERN, TB_WORK_BREAK, TB_SPECIAL_DAY, TB_PLANNED_STOP |
 | `Abstractions/Repositories.cs` | 리포지토리 · UnitOfWork 인터페이스 | |
 
 ## 빌드와 테스트

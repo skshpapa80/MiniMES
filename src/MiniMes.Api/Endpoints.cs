@@ -91,6 +91,20 @@ public static class Endpoints
             s.GetReportAsync(from.ToDateTime(TimeOnly.MinValue), to.AddDays(1).ToDateTime(TimeOnly.MinValue)));
     }
 
+    public static void MapCalendar(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/calendar", (DateOnly from, DateOnly to, CalendarService s) => s.GetAsync(from, to));
+
+        var edit = app.MapGroup("/api/calendar").RequireAuthorization(Auth.ManagerOnly);
+        edit.MapPost("/patterns", (SetPatternRequest r, CalendarService s) => s.SetPatternAsync(r.Day, r.IsWorking, r.Start, r.End));
+        edit.MapPost("/breaks", (AddBreakRequest r, CalendarService s) => s.AddBreakAsync(r.Name, r.Start, r.End));
+        edit.MapDelete("/breaks/{id:int}", (int id, CalendarService s) => s.RemoveBreakAsync(id));
+        edit.MapPost("/days", (SetSpecialDayRequest r, CalendarService s) => s.SetSpecialDayAsync(r.Date, r.Name, r.Start, r.End));
+        edit.MapDelete("/days/{date}", (DateOnly date, CalendarService s) => s.RemoveSpecialDayAsync(date));
+        edit.MapPost("/stops", (AddStopRequest r, CalendarService s) => s.AddStopAsync(r.From, r.To, r.Equipment, r.Reason));
+        edit.MapDelete("/stops/{id:int}", (int id, CalendarService s) => s.RemoveStopAsync(id));
+    }
+
     public static void MapDashboard(this IEndpointRouteBuilder app) =>
         app.MapGet("/api/dashboard", (DateOnly date, DashboardService s) => s.GetAsync(date.ToDateTime(TimeOnly.MinValue)));
 

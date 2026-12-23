@@ -63,3 +63,12 @@ public record TrackOutRequest(IReadOnlyList<DefectCount> Defects);
 public record RegisterDefectCodeRequest(string Code, string Name);
 
 public record SetActiveRequest(bool Active);
+
+public record SetPatternRequest(DayOfWeek Day, bool IsWorking, TimeOnly Start, TimeOnly End);
+
+public record AddBreakRequest(string Name, TimeOnly Start, TimeOnly End);
+
+/// <summary>시각이 둘 다 null 이면 휴일</summary>
+public record SetSpecialDayRequest(DateOnly Date, string Name, TimeOnly? Start, TimeOnly? End);
+
+public record AddStopRequest(DateTime From, DateTime To, string? Equipment, string Reason);

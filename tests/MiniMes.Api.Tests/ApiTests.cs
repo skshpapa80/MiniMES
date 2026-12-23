@@ -11,6 +11,7 @@ using MiniMes.ApiClient;
 using MiniMes.Contracts;
 using MiniMes.Core.Abstractions;
 using MiniMes.Core.Audit;
+using MiniMes.Core.Calendar;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
@@ -225,7 +226,8 @@ public sealed class ApiTests : IDisposable
         ["/api/items", "/api/items/producible", "/api/routes", "/api/routes/steps?routeCode=R", "/api/orders", "/api/orders/open",
          "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30",
          "/api/items/FG-100/bom", "/api/materials", "/api/materials/A/trace",
-         "/api/defect-codes", "/api/quality?from=2026-11-30&to=2026-11-30"];
+         "/api/defect-codes", "/api/quality?from=2026-11-30&to=2026-11-30",
+         "/api/calendar?from=2026-11-01&to=2026-11-30"];
 
     private static readonly (string Url, string Json)[] ManagerPosts =
     [
@@ -239,10 +241,17 @@ public sealed class ApiTests : IDisposable
         ("/api/items/FG-100/bom", """{"opSeq":10,"childCode":"RM-PCB","qtyPer":1}"""),
         ("/api/materials", """{"itemCode":"RM-PCB","qty":1,"supplierLot":null}"""),
         ("/api/defect-codes", """{"code":"A","name":"A"}"""), ("/api/defect-codes/ETC/active", """{"active":true}"""),
+        ("/api/calendar/patterns", """{"day":"Monday","isWorking":true,"start":"09:00:00","end":"18:00:00"}"""),
+        ("/api/calendar/breaks", """{"name":"A","start":"15:00:00","end":"15:10:00"}"""),
+        ("/api/calendar/days", """{"date":"2026-12-25","name":"A","start":null,"end":null}"""),
+        ("/api/calendar/stops", """{"from":"2026-12-01T09:00:00","to":"2026-12-01T10:00:00","equipment":null,"reason":"A"}"""),
     ];
 
     private static readonly (string Url, string Json)[] WorkerPosts =
         [("/api/lots/A/track-in", """{"equipment":null}"""), ("/api/lots/A/track-out", """{"defects":[]}""")];
+
+    private static readonly string[] ManagerDeletes =
+        ["/api/calendar/breaks/1", "/api/calendar/days/2026-12-25", "/api/calendar/stops/1"];
 
     private static readonly string[] ManagerGets = ["/api/audit?date=2026-11-30"];
 
@@ -252,6 +261,8 @@ public sealed class ApiTests : IDisposable
         var anonymous = _factory.CreateClient();
         foreach (var url in GetUrls.Concat(ManagerGets))
             Assert.True((await anonymous.GetAsync(url)).StatusCode == HttpStatusCode.Unauthorized, url);
+        foreach (var url in ManagerDeletes)
+            Assert.True((await anonymous.DeleteAsync(url)).StatusCode == HttpStatusCode.Unauthorized, url);
         foreach (var (url, json) in ManagerPosts.Concat(WorkerPosts))
             Assert.True((await anonymous.PostAsync(url, new StringContent(json, Encoding.UTF8, "application/json"))).StatusCode == HttpStatusCode.Unauthorized, url);
     }
@@ -261,7 +272,7 @@ public sealed class ApiTests : IDisposable
     {
         var mapped = _factory.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints
             .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>().Count(x => x.RoutePattern.RawText!.StartsWith("/api"));
-        Assert.Equal(GetUrls.Length + ManagerGets.Length + ManagerPosts.Length + WorkerPosts.Length + 1, mapped);   // + 로그인
+        Assert.Equal(GetUrls.Length + ManagerGets.Length + ManagerPosts.Length + WorkerPosts.Length + ManagerDeletes.Length + 1, mapped);   // + 로그인
     }
 
     [Fact]
@@ -271,6 +282,8 @@ public sealed class ApiTests : IDisposable
         await LoginAsync(_factory, http, "worker");
         foreach (var (url, json) in ManagerPosts)
             Assert.True((await http.PostAsync(url, new StringContent(json, Encoding.UTF8, "application/json"))).StatusCode == HttpStatusCode.Forbidden, url);
+        foreach (var url in ManagerDeletes)
+            Assert.True((await http.DeleteAsync(url)).StatusCode == HttpStatusCode.Forbidden, url);
         foreach (var url in ManagerGets)
             Assert.True((await http.GetAsync(url)).StatusCode == HttpStatusCode.Forbidden, url);
         foreach (var (url, json) in WorkerPosts)   // 권한은 통과하고, 없는 Lot 이라 400
@@ -654,6 +667,64 @@ public sealed class ApiTests : IDisposable
 
         var row = Assert.Single((await _api.GetQualityAsync(Today, Today)).Pareto);
         Assert.Equal((QualityService.Uncoded, "코드 없음 (EP13 이전)", 2), (row.Code, row.Name, row.Qty));
+    }
+
+    // ------------------------------------------------------------ 근무 달력 (EP14)
+
+    private static readonly DateOnly Nov = new(2026, 11, 1), Xmas = new(2026, 12, 25);
+
+    private async Task<DayPlan> PlanAsync(DateOnly date) => (await _api.GetCalendarAsync(date, date)).Days.Single();
+
+    [Fact]
+    public async Task 휴일_특근_휴식을_바꾸면_계획_시간이_달라지고_기록이_남는다()
+    {
+        Assert.Equal(480, (await PlanAsync(Xmas)).PlannedMinutes);   // 금요일
+        await _api.SetSpecialDayAsync(Xmas, " 성탄절 ");
+        Assert.Equal(("성탄절", 0), ((await PlanAsync(Xmas)).Name, (await PlanAsync(Xmas)).PlannedMinutes));
+        await _api.SetSpecialDayAsync(Xmas, "특근", new(9, 0), new(12, 0));   // 같은 날짜는 바꾼다
+        Assert.Equal(180, (await PlanAsync(Xmas)).PlannedMinutes);
+        await _api.RemoveSpecialDayAsync(Xmas);
+        await Assert.ThrowsAsync<ApiException>(() => _api.RemoveSpecialDayAsync(Xmas));
+
+        var rest = await _api.AddBreakAsync("오후 휴식", new(15, 0), new(15, 20));
+        Assert.Equal(460, (await PlanAsync(Xmas)).PlannedMinutes);
+        await _api.RemoveBreakAsync(rest.Id);
+        await _api.SetPatternAsync(DayOfWeek.Friday, true, new(8, 0), new(17, 0));
+        var stop = await _api.AddStopAsync(Xmas.ToDateTime(new(8, 0)), Xmas.ToDateTime(new(9, 0)), " ", "정기 점검");
+        Assert.Null(stop.Equipment);
+        Assert.Equal(420, (await PlanAsync(Xmas)).PlannedMinutes);
+        await _api.RemoveStopAsync(stop.Id);
+        Assert.Equal(480, (await PlanAsync(Xmas)).PlannedMinutes);
+
+        var logs = (await _api.GetAuditAsync(Today)).Where(x => x.Action == AuditAction.CalendarChanged).ToList();
+        Assert.Equal(8, logs.Count);
+        Assert.Contains(logs, x => x.Target == "2026-12-25" && x.Detail == "휴일 성탄절");
+        Assert.All(logs, x => Assert.Equal("manager", x.UserId));
+    }
+
+    [Fact]
+    public async Task 잘못된_달력은_거부하고_아무것도_바꾸지_않는다()
+    {
+        TimeOnly nine = new(9, 0), ten = new(10, 0);
+        var day = Xmas.ToDateTime(nine);
+        foreach (var bad in new Func<Task>[]
+        {
+            () => _api.SetPatternAsync(DayOfWeek.Monday, true, ten, nine),
+            () => _api.AddBreakAsync("", nine, ten),
+            () => _api.AddBreakAsync("겹침", new(12, 30), new(13, 30)),
+            () => _api.SetSpecialDayAsync(Xmas, "특근", nine, null),
+            () => _api.SetSpecialDayAsync(Xmas, "특근", nine, nine),
+            () => _api.SetSpecialDayAsync(Xmas, new string('가', 51)),
+            () => _api.AddStopAsync(day, day, null, "점검"),
+            () => _api.AddStopAsync(day, day.AddDays(63), null, "점검"),
+            () => _api.AddStopAsync(day, day.AddHours(1), null, " "),
+            () => _api.GetCalendarAsync(Nov, Nov.AddDays(-1)),
+            () => _api.GetCalendarAsync(Nov, Nov.AddDays(62)),
+        }) await Assert.ThrowsAsync<ApiException>(bad);
+
+        var data = await _api.GetCalendarAsync(Xmas, Xmas);
+        Assert.Equal((1, 0, 0), (data.Breaks.Count, data.SpecialDays.Count, data.Stops.Count));
+        Assert.DoesNotContain(await _api.GetAuditAsync(Today), x => x.Action == AuditAction.CalendarChanged);
     }
 
     [Theory]

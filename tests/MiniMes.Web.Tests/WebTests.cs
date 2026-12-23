@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using MiniMes.ApiClient;
 using MiniMes.Contracts;
+using MiniMes.Core.Calendar;
 using MiniMes.Core.Dashboard;
 using MiniMes.Core.Items;
 using MiniMes.Core.Services;
@@ -350,7 +351,7 @@ public sealed class WebTests : BunitContext
         Assert.Equal("12%", chart.Find("text.label").TextContent);
 
         chart.FindAll("rect.hit")[1].MouseEnter();
-        Assert.Contains("10시~11시 · OEE 50%", chart.Find(".tip").TextContent);
+        Assert.Contains("10시~11시 · 계획 60분 · OEE 50%", chart.Find(".tip").TextContent);
     }
 
     [Fact]
@@ -443,6 +444,65 @@ public sealed class WebTests : BunitContext
 
         _session.SignIn(_api.Session.Token!, "이작업", UserRole.Operator);
         Assert.Empty(Render<MaterialsPage>().FindAll("#receive"));
+    }
+
+    // ------------------------------------------------------------ 근무 달력 (EP14)
+
+    [Fact]
+    public async Task 근무_달력에서_휴일과_정지를_등록하면_달력이_바뀐다()
+    {
+        var page = Render<CalendarPage>();   // 2026-11-30 월요일
+        Wait(page, "#total", "근무 21일 · 계획 168시간");
+        Assert.Equal(6, page.FindAll(".calendar .blank").Count);   // 11월 1일은 일요일
+        Assert.Contains("off", page.Find("#day-29").ClassName);
+
+        Do(page, "#day-27", x => x.Click());
+        Assert.Equal("2026-11-27", page.Find("#day").GetAttribute("value"));
+        Do(page, "#day-name", x => x.Change("창립 기념일"));
+        Do(page, "#save-day", x => x.Click());
+        Wait(page, "#message", "11-27 창립 기념일 저장");
+        Wait(page, "#total", "근무 20일");
+        Assert.Contains("창립 기념일", page.Find("#day-27").TextContent);
+
+        Do(page, "#remove-day", x => x.Click());
+        Wait(page, "#total", "근무 21일");
+
+        Do(page, "#add-stop", x => x.Click());
+        Wait(page, "#message", "사유");   // 사유가 없으면 거절
+        Do(page, "#stop-reason", x => x.Change("노즐 교체"));
+        Do(page, "#stop-eq", x => x.Change("smt-01"));
+        Do(page, "#add-stop", x => x.Click());
+        Wait(page, "#message", "계획 정지를 등록했습니다");
+        Assert.Contains("SMT-01", page.Find("#stops tbody tr").TextContent);
+        Assert.Contains("정지 1건", page.Find("#day-30").TextContent);
+
+        Do(page, "#work-Saturday", x => x.Change(true));
+        Do(page, "#save-Saturday", x => x.Click());
+        Wait(page, "#message", "토요일을 저장했습니다");
+        Wait(page, "#total", "근무 25일");
+
+        Do(page, "#next", x => x.Click());
+        Wait(page, "#month", "2026년 12월");
+        page.WaitForAssertion(() => Assert.Equal(31, page.FindAll(".calendar .day").Count));
+
+        var dashboard = Render<DashboardPage>();
+        Wait(dashboard, "#plan", "계획 480분");
+        Wait(dashboard, ".plan .stop", "SMT-01 · 노즐 교체");
+
+        _session.SignIn(_api.Session.Token!, "이작업", UserRole.Operator);
+        var worker = Render<CalendarPage>();
+        Wait(worker, "#total", "근무");
+        Assert.Empty(worker.FindAll("#save-day, #add-stop, #add-break, #patterns button, #breaks button, #stops button"));
+        Assert.Equal(25, (await _api.GetCalendarAsync(new(2026, 11, 1), new(2026, 11, 30))).Days.Count(x => x.IsWorking));
+    }
+
+    [Fact]
+    public void 휴식_시간은_그래프에_회색으로_보인다()
+    {
+        var chart = Render<HourlyChart>(p => p.Add(x => x.Points,
+            [new(11, new OeeResult(1, 1, 1)), new(12, new OeeResult(null, null, null), 0), new(13, new OeeResult(1, 1, 1))]));
+        Assert.Equal("휴식", chart.Find("g.off text").TextContent);
+        Assert.Empty(chart.FindAll("line.series"));
     }
 
     // ------------------------------------------------------------ 품질 검사와 불량 코드 (EP13)

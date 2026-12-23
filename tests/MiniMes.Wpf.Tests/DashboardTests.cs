@@ -91,6 +91,50 @@ public sealed class DashboardTests : IDisposable
     }
 
     [Fact]
+    public async Task 점심과_계획_정지는_OEE에서_빠진다()
+    {
+        await DoAsync<CalendarService, object>(async s => await s.AddStopAsync(_clock.Now.Date.AddHours(14), _clock.Now.Date.AddHours(18), "smt-01", "정기 점검"));
+        var lot = await NewLotAsync(50);
+        _clock.At(9);
+        await DoAsync<LotService, LotInfo>(s => s.TrackInAsync(lot.LotId, "SMT-01"));
+        _clock.At(14);
+        await DoAsync<LotService, LotInfo>(s => s.TrackOutAsync(lot.LotId, []));
+        _clock.At(18);
+        await _server.LoginAsync();
+        var vm = await OpenAsync();
+
+        Assert.Equal(1, vm.Data!.Day.Availability!.Value, 6);   // 9~14시에서 점심을 뺀 4시간 모두 가동
+        Assert.Equal(1000.0 / (4 * 3600), vm.Data.Day.Performance!.Value, 6);
+        Assert.Equal((0, null), (vm.Data.Hours[3].PlannedMinutes, vm.Data.Hours[3].Result.Oee));
+        Assert.Contains("계획 480분", vm.PlanText);
+        Assert.Contains("14:00~18:00 SMT-01 · 정기 점검", vm.PlanText);
+    }
+
+    [Fact]
+    public async Task 밤을_넘긴_작업도_이튿날_달력으로_나눈다()
+    {
+        var lot = await NewLotAsync(50);
+        _clock.At(17);
+        await DoAsync<LotService, LotInfo>(s => s.TrackInAsync(lot.LotId, "SMT-01"));
+        _clock.Now = _clock.Now.Date.AddDays(1).AddHours(10);
+        await DoAsync<LotService, LotInfo>(s => s.TrackOutAsync(lot.LotId, []));
+        await _server.LoginAsync();
+        var vm = await OpenAsync();
+        Assert.Equal(1, vm.Data!.Hours[0].Result.Availability!.Value, 6);
+        Assert.Equal(500.0 / 3600, vm.Data.Hours[0].Result.Performance!.Value, 6);   // 50개 × 20초의 절반
+    }
+
+    [Fact]
+    public async Task 휴무일에는_시간대가_없고_이유를_보여_준다()
+    {
+        var vm = await OpenAsync();
+        vm.Date = new DateTime(2026, 11, 29);   // 일요일
+        await vm.Loaded;
+        Assert.Empty(vm.Data!.Hours);
+        Assert.StartsWith("휴무", vm.PlanText);
+    }
+
+    [Fact]
     public async Task 이력이_없는_날짜를_고르면_비어_있다()
     {
         var lot = await NewLotAsync(10);

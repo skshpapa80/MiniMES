@@ -102,6 +102,28 @@ svg.pareto circle.cum { fill: #f59e0b; }
 #steps tr.inspection td { background: #f0f9ff; }
 #codes tr.off td { color: #94a3b8; text-decoration: line-through; }
 #codes button.link { text-decoration: none; }
+.plan { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 14px; font-weight: 600; color: #0369a1; }
+.plan.off { color: #64748b; }
+.plan .stop { color: #b45309; font-weight: 400; }
+.chart .off rect { fill: #f1f5f9; }
+.actions.month { margin-top: 0; }
+.actions.month b { min-width: 110px; text-align: center; font-size: 18px; }
+.calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.calendar .head { text-align: center; color: #64748b; font-weight: 600; }
+.calendar .day { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 84px; padding: 6px 8px; border-color: #e2e8f0; border-radius: 8px; background: #fff; color: #475569; font-weight: 400; font-size: 13px; text-align: left; overflow: hidden; }
+.calendar .day b { font-size: 15px; color: #1e293b; }
+.calendar .day .min { color: #0369a1; font-weight: 700; }
+.calendar .day .name { color: #b91c1c; font-weight: 700; }
+.calendar .day .stop { color: #b45309; }
+.calendar .day.off { background: #f1f5f9; }
+.calendar .day.off b { color: #94a3b8; }
+.calendar .day.special { border-color: #fca5a5; }
+.calendar .day.picked { outline: 2px solid #0284c7; }
+.pair { display: flex; gap: 8px; }
+.pair label { flex: 1; min-width: 0; }
+.pair input { padding: 7px 4px; font-size: 14px; font-weight: 400; }
+aside button.wide { width: 100%; margin-top: 8px; }
+aside button + h2 { margin-top: 28px; }
 
 /* 휴대폰과 태블릿 */
 @media (max-width: 900px) {

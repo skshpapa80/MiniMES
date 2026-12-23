@@ -22,6 +22,7 @@ public enum AuditAction
     MaterialReceived, // 원자재 입고
     DefectCodeRegistered, // 불량 코드 등록 (EP13)
     DefectCodeChanged,    // 불량 코드 사용/중지
+    CalendarChanged,      // 근무 달력 변경 (EP14)
 }
 
 /// <summary>감사 로그 (TB_AUDIT_LOG) — 누가 · 언제 · 무엇을 했는지. 한 번 쓰면 바꾸지 않는다.</summary>

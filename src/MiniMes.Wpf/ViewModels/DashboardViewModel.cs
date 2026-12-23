@@ -22,7 +22,15 @@ public class DashboardViewModel : PageViewModel
     public override string Title => "대시보드";
     public AsyncCommand RefreshCommand { get; }
     public double Target => DashboardService.TargetOee;
-    public DashboardData? Data { get => _data; private set => Set(ref _data, value); }
+    public DashboardData? Data
+    {
+        get => _data;
+        private set { if (Set(ref _data, value)) OnPropertyChanged(nameof(PlanText)); }
+    }
+
+    /// <summary>그날의 근무 계획과 계획 정지 (EP14)</summary>
+    public string PlanText => Data == null ? "" : string.Join("   |   ", Data.Stops
+        .Select(s => $"계획 정지 {s.From:HH:mm}~{s.To:HH:mm} {s.Equipment ?? "전체"} · {s.Reason}").Prepend(Data.Plan.Summary));
     public Task Loaded { get; private set; } = Task.CompletedTask;
 
     /// <summary>날짜를 고르면 바로 조회한다.</summary>

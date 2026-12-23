@@ -11,7 +11,7 @@ public class HourlyChart : FrameworkElement
 {
     private const double Left = 48, Right = 64, Top = 18, Bottom = 30;
     private static readonly Brush Line = Frozen("#0284C7"), Ink = Frozen("#334155"),
-        Muted = Frozen("#64748B"), Grid = Frozen("#E2E8F0");
+        Muted = Frozen("#64748B"), Grid = Frozen("#E2E8F0"), Off = Frozen("#F1F5F9");
     private int _hover = -1;
 
     public static readonly DependencyProperty PointsProperty = DependencyProperty.Register(
@@ -47,6 +47,15 @@ public class HourlyChart : FrameworkElement
         for (var i = 0; i < points.Count; i++)
             Text(dc, $"{points[i].Hour}시", X(i), ActualHeight - Bottom + 14, Muted, TextAlignment.Center);
 
+        // 일하지 않기로 한 시간은 회색으로 칠한다
+        var slot = (ActualWidth - Left - Right) / points.Count;
+        for (var i = 0; i < points.Count; i++)
+            if (points[i].PlannedMinutes == 0)
+            {
+                dc.DrawRectangle(Off, null, new Rect(X(i) - slot / 2, Top, slot, ActualHeight - Top - Bottom));
+                Text(dc, "휴식", X(i), Top + 14, Muted, TextAlignment.Center);
+            }
+
         // 목표선
         var dash = new Pen(Muted, 1.5) { DashStyle = new DashStyle([4, 4], 0) };
         dc.DrawLine(dash, new Point(Left, Y(Target)), new Point(ActualWidth - Right, Y(Target)));
@@ -73,7 +82,7 @@ public class HourlyChart : FrameworkElement
     {
         dc.DrawLine(new Pen(Muted, 1), new Point(x, Top), new Point(x, ActualHeight - Bottom));
         var r = point.Result;
-        var text = Format($"{point.Hour}시~{point.Hour + 1}시\nOEE {Show(r.Oee)}\n가동률 {Show(r.Availability)}\n" +
+        var text = Format($"{point.Hour}시~{point.Hour + 1}시 · 계획 {point.PlannedMinutes}분\nOEE {Show(r.Oee)}\n가동률 {Show(r.Availability)}\n" +
                           $"성능 {Show(r.Performance)}\n품질 {Show(r.Quality)}", Ink);
         var left = x + 12 + text.Width + 20 > ActualWidth ? x - text.Width - 32 : x + 12;
         dc.DrawRoundedRectangle(Brushes.White, new Pen(Grid, 1), new Rect(left, Top, text.Width + 20, text.Height + 16), 6, 6);

@@ -1,0 +1,183 @@
+@page "/calendar"
+@attribute [Authorize]
+@inherits MesPage
+@inject TimeProvider Clock
+<PageTitle>근무 달력 - Mini-MES</PageTitle>
+
+<h1>근무 달력</h1>
+<div class="columns">
+    <section>
+        <div class="actions month">
+            <button id="prev" disabled="@Busy" @onclick="() => MoveAsync(-1)">◀</button>
+            <b id="month">@($"{_month:yyyy년 M월}")</b>
+            <button id="next" disabled="@Busy" @onclick="() => MoveAsync(1)">▶</button>
+            @if (_data != null)
+            {
+                <span class="muted right" id="total">근무 @_data.Days.Count(x => x.IsWorking)일 · 계획 @((_data.Days.Sum(x => x.PlannedMinutes) / 60.0).ToString("0.#"))시간</span>
+            }
+        </div>
+        <p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
+
+        @if (_data != null)
+        {
+            <div class="calendar">
+                @foreach (var day in Week)
+                {
+                    <div class="head">@day.Text()</div>
+                }
+                @for (var i = 0; i < Blank; i++)
+                {
+                    <div class="blank"></div>
+                }
+                @foreach (var d in _data.Days)
+                {
+                    var stops = StopsOn(d.Date);
+                    <button type="button" id="day-@d.Date.Day" @key="d.Date" title="@d.Summary"
+                            class="day @(d.IsWorking ? "" : "off") @(d.Name != null ? "special" : "") @(d.Date == _day ? "picked" : "")"
+                            @onclick="() => Pick(d)">
+                        <b>@d.Date.Day</b>
+                        @if (d.Name != null) { <span class="name">@d.Name</span> }
+                        @if (d.IsWorking) { <span>@d.Start?.ToString("HH:mm")~@d.End?.ToString("HH:mm")</span> <span class="min">@(d.PlannedMinutes)분</span> }
+                        @if (stops.Count > 0) { <span class="stop">정지 @(stops.Count)건</span> }
+                    </button>
+                }
+            </div>
+
+            <h2>계획 정지</h2>
+            <div class="scroll">
+            <table id="stops">
+                <thead><tr><th>시작</th><th>끝</th><th>설비</th><th>사유</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var s in _data.Stops)
+                {
+                    <tr @key="s.Id">
+                        <td>@s.From.ToString("MM-dd HH:mm")</td><td>@s.To.ToString("MM-dd HH:mm")</td><td>@(s.Equipment ?? "전체")</td><td>@s.Reason</td>
+                        <td>@if (CanManage) { <button class="link" disabled="@Busy" @onclick='() => EditAsync(() => Api.RemoveStopAsync(s.Id), "계획 정지를 삭제했습니다")'>삭제</button> }</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+            </div>
+
+            <h2>요일별 근무 시간</h2>
+            <table id="patterns">
+                <tbody>
+                @foreach (var p in Week.Select(d => _data.Patterns.Single(x => x.Day == d)))
+                {
+                    <tr @key="p.Day">
+                        <td>@p.Day.Text()</td>
+                        @if (CanManage)
+                        {
+                            <td><label><input id="work-@p.Day" type="checkbox" @bind="p.IsWorking" /> 근무</label></td>
+                            <td><input id="start-@p.Day" type="time" aria-label="시작" @bind="p.Start" /> ~ <input id="end-@p.Day" type="time" aria-label="끝" @bind="p.End" /></td>
+                            <td><button id="save-@p.Day" disabled="@Busy" @onclick='() => EditAsync(() => Api.SetPatternAsync(p.Day, p.IsWorking, p.Start, p.End), p.Day.Text() + "요일을 저장했습니다")'>저장</button></td>
+                        }
+                        else
+                        {
+                            <td>@(p.IsWorking ? $"{p.Start:HH:mm}~{p.End:HH:mm}" : "휴무")</td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    <aside>
+        <h2>휴식 시간</h2>
+        <table id="breaks">
+            <tbody>
+            @foreach (var b in _data?.Breaks ?? [])
+            {
+                <tr @key="b.Id">
+                    <td>@b.Name</td><td>@b.Start.ToString("HH:mm")~@b.End.ToString("HH:mm")</td>
+                    @if (CanManage)
+                    {
+                        <td><button class="link" disabled="@Busy" @onclick='() => EditAsync(() => Api.RemoveBreakAsync(b.Id), "휴식 시간을 삭제했습니다")'>삭제</button></td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+        @if (CanManage)
+        {
+            <label>이름 * <input id="break-name" maxlength="50" @bind="_breakName" /></label>
+            <div class="pair">
+                <label>시작 <input id="break-start" type="time" @bind="_breakStart" /></label>
+                <label>끝 <input id="break-end" type="time" @bind="_breakEnd" /></label>
+            </div>
+            <button id="add-break" class="primary" disabled="@Busy" @onclick='() => EditAsync(() => Api.AddBreakAsync(_breakName, _breakStart, _breakEnd), "휴식 시간을 추가했습니다")'>휴식 추가</button>
+
+            <h2>휴일 · 특근</h2>
+            <label>날짜 <input id="day" type="date" @bind="_day" /></label>
+            <label>이름 * <input id="day-name" maxlength="50" placeholder="공휴일, 토요 특근 …" @bind="_dayName" /></label>
+            <div class="pair">
+                <label>시작 <input id="day-start" type="time" @bind="_dayStart" /></label>
+                <label>끝 <input id="day-end" type="time" @bind="_dayEnd" /></label>
+            </div>
+            <small>시각을 비우면 휴일입니다.</small>
+            <button id="save-day" class="primary" disabled="@Busy" @onclick='() => EditAsync(() => Api.SetSpecialDayAsync(_day, _dayName, _dayStart, _dayEnd), $"{_day:MM-dd} {_dayName} 저장")'>저장</button>
+            @if (_data?.SpecialDays.Any(x => x.Date == _day) == true)
+            {
+                <button id="remove-day" class="wide" disabled="@Busy" @onclick='() => EditAsync(() => Api.RemoveSpecialDayAsync(_day), $"{_day:MM-dd} 을 요일 규칙으로 되돌렸습니다")'>요일 규칙으로</button>
+            }
+
+            <h2>계획 정지</h2>
+            <label>시작 <input id="stop-from" type="datetime-local" @bind="_stopFrom" /></label>
+            <label>끝 <input id="stop-to" type="datetime-local" @bind="_stopTo" /></label>
+            <label>설비 <input id="stop-eq" maxlength="30" placeholder="비우면 전체" @bind="_stopEquipment" /></label>
+            <label>사유 * <input id="stop-reason" maxlength="50" @bind="_stopReason" /></label>
+            <button id="add-stop" class="primary" disabled="@Busy" @onclick='() => EditAsync(() => Api.AddStopAsync(_stopFrom, _stopTo, _stopEquipment, _stopReason), "계획 정지를 등록했습니다")'>등록</button>
+        }
+    </aside>
+</div>
+
+@code {
+    private static readonly DayOfWeek[] Week =
+        [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private CalendarData? _data;
+    private DateOnly _month, _day;
+    private string _breakName = "", _dayName = "", _stopEquipment = "", _stopReason = "";
+    private TimeOnly _breakStart = new(15, 0), _breakEnd = new(15, 20);
+    private TimeOnly? _dayStart, _dayEnd;
+    private DateTime _stopFrom, _stopTo;
+
+    private int Blank => Array.IndexOf(Week, _month.DayOfWeek);   // 1일 앞의 빈칸
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = Clock.GetLocalNow().Date;
+        _day = DateOnly.FromDateTime(today);
+        _month = new DateOnly(today.Year, today.Month, 1);
+        (_stopFrom, _stopTo) = (today.AddHours(14), today.AddHours(15));
+        await base.OnInitializedAsync();
+    }
+
+    protected override async Task LoadAsync() =>
+        _data = await Api.GetCalendarAsync(_month, _month.AddMonths(1).AddDays(-1));
+
+    private Task MoveAsync(int months) => RunAsync(async () =>
+    {
+        _month = _month.AddMonths(months);
+        await LoadAsync();
+        Show("");
+    });
+
+    /// <summary>바꾸고 나면 달력을 다시 읽는다. 거절되면 입력은 그대로 둔다.</summary>
+    private Task EditAsync(Func<Task> edit, string done) => RunAsync(async () =>
+    {
+        await edit();
+        await LoadAsync();
+        Show(done);
+    });
+
+    private void Pick(DayPlan d)
+    {
+        _day = d.Date;
+        (_dayName, _dayStart, _dayEnd) = (d.Name ?? "", d.Name == null ? null : d.Start, d.Name == null ? null : d.End);
+    }
+
+    private List<PlannedStop> StopsOn(DateOnly date) => _data!.Stops
+        .Where(x => x.From < date.AddDays(1).ToDateTime(TimeOnly.MinValue) && x.To > date.ToDateTime(TimeOnly.MinValue)).ToList();
+}

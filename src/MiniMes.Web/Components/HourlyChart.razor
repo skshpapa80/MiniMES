@@ -14,6 +14,18 @@
         <text x="@(Right + 6)" y="@N(Y(Target) + 4)">목표 @Display.Percent(Target)</text>
     </g>
 
+    @* 일하지 않기로 한 시간은 회색으로 칠한다 *@
+    @for (var i = 0; i < Points.Count; i++)
+    {
+        if (Points[i].PlannedMinutes == 0)
+        {
+            <g class="off">
+                <rect x="@N(X(i) - Slot / 2)" y="@Top" width="@N(Slot)" height="@(Bottom - Top)" />
+                <text x="@N(X(i))" y="@(Top + 20)" text-anchor="middle">휴식</text>
+            </g>
+        }
+    }
+
     @* 값이 없는 시간은 선을 끊는다 *@
     @for (var i = 1; i < Points.Count; i++)
     {
@@ -44,7 +56,7 @@
     @if (_hover is { } h && h < Points.Count)
     {
         var p = Points[h];
-        <span>@(p.Hour)시~@(p.Hour + 1)시 · OEE @Display.Percent(p.Result.Oee) = 가동률 @Display.Percent(p.Result.Availability) × 성능 @Display.Percent(p.Result.Performance) × 품질 @Display.Percent(p.Result.Quality)</span>
+        <span>@(p.Hour)시~@(p.Hour + 1)시 · 계획 @(p.PlannedMinutes)분 · OEE @Display.Percent(p.Result.Oee) = 가동률 @Display.Percent(p.Result.Availability) × 성능 @Display.Percent(p.Result.Performance) × 품질 @Display.Percent(p.Result.Quality)</span>
     }
     else
     {

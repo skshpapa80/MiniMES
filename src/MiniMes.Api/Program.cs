@@ -21,6 +21,7 @@ builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<MaterialService>();
 builder.Services.AddScoped<QualityService>();
+builder.Services.AddScoped<CalendarService>();
 builder.Services.AddSingleton<ScopedRunner>();
 builder.Services.AddMesAuth();
 
@@ -47,6 +48,7 @@ app.MapDashboard();
 app.MapAudit();
 app.MapMaterials();
 app.MapQuality();
+app.MapCalendar();
 app.Run();
 return 0;
 

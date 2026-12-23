@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MiniMes.Core.Abstractions;
+using MiniMes.Core.Calendar;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
@@ -145,6 +146,32 @@ public class EfDefectCodeRepository(MesDbContext db) : IDefectCodeRepository
         await db.DefectCodes.AsNoTracking().OrderBy(x => x.Code).ToListAsync(ct);
 
     public async Task AddAsync(DefectCode code, CancellationToken ct = default) => await db.DefectCodes.AddAsync(code, ct);
+}
+
+public class EfCalendarRepository(MesDbContext db) : ICalendarRepository
+{
+    public async Task<WorkCalendar> GetAsync(CancellationToken ct = default) => new(
+        await db.WorkPatterns.AsNoTracking().OrderBy(x => x.Day).ToListAsync(ct),
+        await db.WorkBreaks.AsNoTracking().OrderBy(x => x.Start).ToListAsync(ct),
+        await db.SpecialDays.AsNoTracking().OrderBy(x => x.Date).ToListAsync(ct),
+        await db.PlannedStops.AsNoTracking().OrderBy(x => x.From).ToListAsync(ct));
+
+    public Task<WorkPattern?> FindPatternAsync(DayOfWeek day, CancellationToken ct = default) =>
+        db.WorkPatterns.FirstOrDefaultAsync(x => x.Day == day, ct);
+    public Task<WorkBreak?> FindBreakAsync(int id, CancellationToken ct = default) =>
+        db.WorkBreaks.FirstOrDefaultAsync(x => x.Id == id, ct);
+    public Task<SpecialDay?> FindSpecialDayAsync(DateOnly date, CancellationToken ct = default) =>
+        db.SpecialDays.FirstOrDefaultAsync(x => x.Date == date, ct);
+    public Task<PlannedStop?> FindStopAsync(int id, CancellationToken ct = default) =>
+        db.PlannedStops.FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public async Task AddAsync(WorkBreak item, CancellationToken ct = default) => await db.WorkBreaks.AddAsync(item, ct);
+    public async Task AddAsync(SpecialDay day, CancellationToken ct = default) => await db.SpecialDays.AddAsync(day, ct);
+    public async Task AddAsync(PlannedStop stop, CancellationToken ct = default) => await db.PlannedStops.AddAsync(stop, ct);
+
+    public void Remove(WorkBreak item) => db.WorkBreaks.Remove(item);
+    public void Remove(SpecialDay day) => db.SpecialDays.Remove(day);
+    public void Remove(PlannedStop stop) => db.PlannedStops.Remove(stop);
 }
 
 public class EfUnitOfWork(MesDbContext db) : IUnitOfWork

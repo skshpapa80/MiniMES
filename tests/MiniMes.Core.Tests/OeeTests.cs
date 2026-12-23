@@ -1,3 +1,4 @@
+using MiniMes.Core.Calendar;
 using MiniMes.Core.Dashboard;
 
 namespace MiniMes.Core.Tests;
@@ -11,7 +12,11 @@ public class OeeTests
         new(eq, T9.AddMinutes(startMin), endMin == null ? null : T9.AddMinutes(endMin.Value), good, defect, std);
 
     private static OeeResult Hour(DateTime now, string[] equipments, params ProcessRun[] runs) =>
-        OeeCalculator.Calculate(runs, equipments, T9, T9.AddHours(1), now);
+        OeeCalculator.Calculate(runs, Plan(equipments), T9, T9.AddHours(1), now);
+
+    // 9~18시를 쉬지 않고 일하는 계획
+    private static Dictionary<string, IReadOnlyList<TimeRange>> Plan(params string[] equipments) =>
+        equipments.ToDictionary(x => x, _ => (IReadOnlyList<TimeRange>)[new TimeRange(T9, T9.AddHours(9))]);
 
     [Fact]
     public void 가동률_성능_품질을_곱한다()
@@ -40,8 +45,8 @@ public class OeeTests
     public void 두_시간에_걸친_작업은_시간만큼_나눈다()
     {
         ProcessRun[] runs = [Run(30, 90, good: 60)];   // 9:30~10:30
-        var h9 = OeeCalculator.Calculate(runs, ["EQ1"], T9, T9.AddHours(1), Evening);
-        var h10 = OeeCalculator.Calculate(runs, ["EQ1"], T9.AddHours(1), T9.AddHours(2), Evening);
+        var h9 = OeeCalculator.Calculate(runs, Plan("EQ1"), T9, T9.AddHours(1), Evening);
+        var h10 = OeeCalculator.Calculate(runs, Plan("EQ1"), T9.AddHours(1), T9.AddHours(2), Evening);
         Assert.Equal(0.5, h9.Availability!.Value, 6);
         Assert.Equal(0.5, h10.Availability!.Value, 6);
         Assert.Equal(1, h9.Performance!.Value, 6);

@@ -30,6 +30,8 @@ public static class Display
         _ => "",
     };
 
+    public static string Text(this DayOfWeek day) => "일월화수목금토"[(int)day].ToString();
+
     /// <summary>EP11 이전 이력은 작업자가 비어 있다.</summary>
     public static string User(string? userId) => userId switch
     {
@@ -60,6 +62,7 @@ public static class Display
         AuditAction.MaterialReceived => "원자재 입고",
         AuditAction.DefectCodeRegistered => "불량 코드 등록",
         AuditAction.DefectCodeChanged => "불량 코드 변경",
+        AuditAction.CalendarChanged => "근무 달력 변경",
         _ => action.ToString(),
     };
 }

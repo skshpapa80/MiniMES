@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using MiniMes.Contracts;
 using MiniMes.Core.Audit;
+using MiniMes.Core.Calendar;
 using MiniMes.Core.Materials;
 using MiniMes.Core.Quality;
 using MiniMes.Core.Items;
@@ -81,6 +82,21 @@ public class MesApiClient(HttpClient http, ApiSession? session = null)
     public Task<QualityReport> GetQualityAsync(DateTime from, DateTime to) =>
         GetAsync<QualityReport>($"api/quality?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}");
 
+    // 근무 달력 (EP14)
+    public Task<CalendarData> GetCalendarAsync(DateOnly from, DateOnly to) =>
+        GetAsync<CalendarData>($"api/calendar?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}");
+    public Task<WorkPattern> SetPatternAsync(DayOfWeek day, bool isWorking, TimeOnly start, TimeOnly end) =>
+        PostAsync<WorkPattern>("api/calendar/patterns", new SetPatternRequest(day, isWorking, start, end));
+    public Task<WorkBreak> AddBreakAsync(string name, TimeOnly start, TimeOnly end) =>
+        PostAsync<WorkBreak>("api/calendar/breaks", new AddBreakRequest(name, start, end));
+    public Task<WorkBreak> RemoveBreakAsync(int id) => DeleteAsync<WorkBreak>($"api/calendar/breaks/{id}");
+    public Task<SpecialDay> SetSpecialDayAsync(DateOnly date, string name, TimeOnly? start = null, TimeOnly? end = null) =>
+        PostAsync<SpecialDay>("api/calendar/days", new SetSpecialDayRequest(date, name, start, end));
+    public Task<SpecialDay> RemoveSpecialDayAsync(DateOnly date) => DeleteAsync<SpecialDay>($"api/calendar/days/{date:yyyy-MM-dd}");
+    public Task<PlannedStop> AddStopAsync(DateTime from, DateTime to, string? equipment, string reason) =>
+        PostAsync<PlannedStop>("api/calendar/stops", new AddStopRequest(from, to, equipment, reason));
+    public Task<PlannedStop> RemoveStopAsync(int id) => DeleteAsync<PlannedStop>($"api/calendar/stops/{id}");
+
     // 대시보드
     public Task<DashboardData> GetDashboardAsync(DateTime date) =>
         GetAsync<DashboardData>($"api/dashboard?date={date:yyyy-MM-dd}");
@@ -114,6 +130,8 @@ public class MesApiClient(HttpClient http, ApiSession? session = null)
     private Task<T> GetAsync<T>(string url) => SendAsync<T>(HttpMethod.Get, url, null);
 
     private Task<T> PostAsync<T>(string url, object body) => SendAsync<T>(HttpMethod.Post, url, body);
+
+    private Task<T> DeleteAsync<T>(string url) => SendAsync<T>(HttpMethod.Delete, url, null);
 
     private async Task<T> SendAsync<T>(HttpMethod method, string url, object? body)
     {

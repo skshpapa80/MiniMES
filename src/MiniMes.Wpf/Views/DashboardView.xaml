@@ -35,6 +35,9 @@
         <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" Style="{StaticResource Message}"
                    AutomationProperties.AutomationId="Message" />
 
+        <TextBlock DockPanel.Dock="Top" Text="{Binding PlanText}" FontWeight="SemiBold" Foreground="#0369A1"
+                   TextWrapping="Wrap" Margin="0,0,0,12" AutomationProperties.AutomationId="Plan" />
+
         <UniformGrid DockPanel.Dock="Top" Rows="1" Margin="0,0,-12,14">
             <Border Style="{StaticResource Card}">
                 <StackPanel>
@@ -97,6 +100,7 @@
                               AutomationProperties.AutomationId="HourGrid">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="시각" Binding="{Binding Hour, StringFormat={}{0}시}" Width="*" />
+                            <DataGridTextColumn Header="계획" Binding="{Binding PlannedMinutes, StringFormat={}{0}분}" Width="*" />
                             <DataGridTextColumn Header="가동률" Binding="{Binding Result.Availability, StringFormat=P0, TargetNullValue='-'}" Width="*" />
                             <DataGridTextColumn Header="성능" Binding="{Binding Result.Performance, StringFormat=P0, TargetNullValue='-'}" Width="*" />
                             <DataGridTextColumn Header="품질" Binding="{Binding Result.Quality, StringFormat=P0, TargetNullValue='-'}" Width="*" />

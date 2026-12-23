@@ -1,4 +1,5 @@
 using MiniMes.Core.Audit;
+using MiniMes.Core.Calendar;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
@@ -67,6 +68,22 @@ public interface IDefectCodeRepository
     Task<DefectCode?> FindAsync(string code, CancellationToken ct = default);
     Task<IReadOnlyList<DefectCode>> ListAsync(CancellationToken ct = default);
     Task AddAsync(DefectCode code, CancellationToken ct = default);
+}
+
+public interface ICalendarRepository
+{
+    /// <summary>계산용 달력 (읽기 전용)</summary>
+    Task<WorkCalendar> GetAsync(CancellationToken ct = default);
+    Task<WorkPattern?> FindPatternAsync(DayOfWeek day, CancellationToken ct = default);
+    Task<WorkBreak?> FindBreakAsync(int id, CancellationToken ct = default);
+    Task<SpecialDay?> FindSpecialDayAsync(DateOnly date, CancellationToken ct = default);
+    Task<PlannedStop?> FindStopAsync(int id, CancellationToken ct = default);
+    Task AddAsync(WorkBreak item, CancellationToken ct = default);
+    Task AddAsync(SpecialDay day, CancellationToken ct = default);
+    Task AddAsync(PlannedStop stop, CancellationToken ct = default);
+    void Remove(WorkBreak item);
+    void Remove(SpecialDay day);
+    void Remove(PlannedStop stop);
 }
 
 public interface IUserRepository

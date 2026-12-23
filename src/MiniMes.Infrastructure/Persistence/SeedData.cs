@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MiniMes.Core.Calendar;
 using MiniMes.Core.Items;
 using MiniMes.Core.Quality;
 using MiniMes.Core.Routes;
@@ -26,6 +27,15 @@ internal static class SeedData
             new DefectCode { Code = "SCRATCH", Name = "외관 긁힘" },
             new DefectCode { Code = "FUNC", Name = "기능 불량" },
             new DefectCode { Code = "ETC", Name = "기타" });
+
+        // 기본 근무 달력 (EP14): 월~금 09~18시, 점심 1시간
+        b.Entity<WorkPattern>().HasData(Enum.GetValues<DayOfWeek>().Select(day => new WorkPattern
+        {
+            Day = day, IsWorking = day is not (DayOfWeek.Saturday or DayOfWeek.Sunday),
+            Start = new TimeOnly(9, 0), End = new TimeOnly(18, 0),
+        }));
+        b.Entity<WorkBreak>().HasData(
+            new WorkBreak { Id = 1, Name = "점심", Start = new TimeOnly(12, 0), End = new TimeOnly(13, 0) });
 
         b.Entity<RouteStep>().HasData(
             new RouteStep { RouteCode = "R-FG100", OpSeq = 10, OpCode = "SMT", OpName = "SMT 실장", StdSeconds = 20 },
