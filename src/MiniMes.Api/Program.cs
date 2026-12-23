@@ -20,6 +20,7 @@ builder.Services.AddScoped<LotService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<MaterialService>();
+builder.Services.AddScoped<QualityService>();
 builder.Services.AddSingleton<ScopedRunner>();
 builder.Services.AddMesAuth();
 
@@ -45,6 +46,7 @@ app.MapLots();
 app.MapDashboard();
 app.MapAudit();
 app.MapMaterials();
+app.MapQuality();
 app.Run();
 return 0;
 

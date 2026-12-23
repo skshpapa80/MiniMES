@@ -1,4 +1,5 @@
 using MiniMes.Core.Common;
+using MiniMes.Core.Quality;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Routes;
 using MiniMes.Core.WorkOrders;
@@ -73,7 +74,7 @@ public class LotTests
             lot.TrackIn(step.OpSeq, step.OpCode, "EQ-01", "worker", Now);
             var defect = step.OpCode == "ASSY" ? 2 : 0;
             var isLast = Route.NextOf(step.OpSeq) == null;
-            lot.TrackOut(lot.Qty - defect, defect, "worker", Now.AddMinutes(30), isLast);
+            lot.TrackOut(defect == 0 ? [] : [new("SOLDER", defect)], "worker", Now.AddMinutes(30), isLast);
             step = Route.NextOf(step.OpSeq);
         }
 
@@ -91,10 +92,10 @@ public class LotTests
     }
 
     [Fact]
-    public void 양품과_불량_합이_Lot_수량과_다르면_완료할_수_없다()
+    public void 불량_합계가_Lot_수량보다_많으면_완료할_수_없다()
     {
         var lot = NewLot();
         lot.TrackIn(10, "SMT", null, "worker", Now);
-        Assert.Throws<DomainException>(() => lot.TrackOut(40, 5, "worker", Now, isLastStep: false));
+        Assert.Throws<DomainException>(() => lot.TrackOut([new("SOLDER", 30), new("FUNC", 21)], "worker", Now, isLastStep: false));
     }
 }

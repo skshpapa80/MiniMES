@@ -1,5 +1,6 @@
 using MiniMes.Core.Common;
 using MiniMes.Core.Materials;
+using MiniMes.Core.Quality;
 
 namespace MiniMes.Core.Lots;
 
@@ -31,6 +32,7 @@ public class Lot
 {
     private readonly List<LotHistory> _histories = [];
     private readonly List<LotMaterial> _materials = [];
+    private readonly List<LotDefect> _defects = [];
 
     public required string LotId { get; init; }      // PK (규칙 기반 코드)
     public required string OrderNo { get; init; }
@@ -40,6 +42,7 @@ public class Lot
     public int CurrentOpSeq { get; private set; }
     public IReadOnlyList<LotHistory> Histories => _histories;
     public IReadOnlyList<LotMaterial> Materials => _materials;   // 공정마다 들어간 원자재 Lot (EP12)
+    public IReadOnlyList<LotDefect> Defects => _defects;         // 공정마다 불량 코드별 수량 (EP13)
 
     /// <summary>공정 투입 — 원자재가 들어가는 공정이면 쓴 원자재 Lot 도 함께 남긴다.</summary>
     public LotHistory TrackIn(int opSeq, string stepCode, string? equipment, string userId, DateTime now,
@@ -70,15 +73,17 @@ public class Lot
         return history;
     }
 
-    /// <summary>공정 완료 — 양품만 다음 공정으로 넘어간다.</summary>
-    public void TrackOut(int good, int defect, string userId, DateTime now, bool isLastStep)
+    /// <summary>공정 완료 — 불량은 코드별로 남기고, 양품만 다음 공정으로 넘어간다.</summary>
+    public void TrackOut(IReadOnlyList<DefectCount> defects, string userId, DateTime now, bool isLastStep)
     {
         if (Status != LotStatus.Running)
             throw new DomainException($"Lot {LotId} 는 진행 중이 아닙니다.");
-        if (good + defect != Qty)
-            throw new DomainException($"양품+불량({good + defect})이 Lot 수량({Qty})과 다릅니다.");
+        var defect = DefectRules.Total(defects, Qty);   // 불량 수량 = 코드별 수량의 합
+        var good = Qty - defect;
 
         var current = _histories[^1];
+        foreach (var d in defects)
+            _defects.Add(new LotDefect { LotId = LotId, OpSeq = current.OpSeq, DefectCode = d.Code, Qty = d.Qty });
         current.TrackOutDt = now;
         current.GoodQty = good;
         current.DefectQty = defect;

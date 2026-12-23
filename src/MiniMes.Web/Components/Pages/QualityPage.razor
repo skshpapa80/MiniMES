@@ -1,0 +1,116 @@
+@page "/quality"
+@attribute [Authorize]
+@inherits MesPage
+@inject TimeProvider Clock
+<PageTitle>품질 분석 - Mini-MES</PageTitle>
+
+<h1>품질 분석</h1>
+<div class="columns">
+    <section>
+        <form class="actions" @onsubmit="SearchAsync">
+            <label>기간 <input id="from" type="date" @bind="_from" /></label>
+            <label>~ <input id="to" type="date" @bind="_to" /></label>
+            <button id="search" disabled="@Busy">조회</button>
+        </form>
+        <p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
+
+        @if (_report != null)
+        {
+            <div class="cards three">
+                <div><span>불량 합계</span><b id="defect-sum">@_report.DefectQty.ToString("N0")</b></div>
+                <div><span>상위 불량</span><b id="top">@(_report.Pareto.FirstOrDefault()?.Name ?? "-")</b></div>
+                <div><span>상위 2개 비율</span><b>@Display.Percent(_report.Pareto.ElementAtOrDefault(1)?.CumulativeShare ?? _report.Pareto.FirstOrDefault()?.CumulativeShare)</b></div>
+            </div>
+
+            <h2>불량 파레토</h2>
+            @if (_report.Pareto.Count == 0)
+            {
+                <p class="muted">이 기간에는 불량이 없습니다.</p>
+            }
+            else
+            {
+                <ParetoChart Rows="_report.Pareto" />
+            }
+
+            <h2>공정별 불량률</h2>
+            <table id="steps">
+                <thead><tr><th>순서</th><th>공정</th><th>구분</th><th>완료 수량</th><th>불량</th><th>불량률</th></tr></thead>
+                <tbody>
+                @foreach (var s in _report.Steps)
+                {
+                    <tr class="@(s.IsInspection ? "inspection" : "")">
+                        <td>@s.OpSeq</td><td>@s.StepCode</td><td>@(s.IsInspection ? "검사" : "공정")</td>
+                        <td>@s.InputQty</td><td>@s.DefectQty</td><td>@Display.Percent(s.DefectRate, 1)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    <aside>
+        <h2>불량 코드</h2>
+        <table id="codes">
+            <tbody>
+            @foreach (var c in _codes)
+            {
+                <tr class="@(c.IsActive ? "" : "off")">
+                    <td>@c.Code</td><td>@c.Name</td>
+                    @if (CanManage)
+                    {
+                        <td><button class="link" id="toggle-@c.Code" disabled="@Busy" @onclick="() => ToggleAsync(c)">@(c.IsActive ? "중지" : "사용")</button></td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+        @if (CanManage)
+        {
+            <label>코드 * <input id="code" maxlength="20" @bind="_code" /></label>
+            <label>이름 * <input id="name" maxlength="50" @bind="_name" /></label>
+            <button id="add-code" class="primary" disabled="@(Busy || _code == "" || _name == "")" @onclick="AddAsync">등록</button>
+        }
+    </aside>
+</div>
+
+@code {
+    private QualityReport? _report;
+    private IReadOnlyList<DefectCode> _codes = [];
+    private DateTime _from, _to;
+    private string _code = "", _name = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _to = Clock.GetLocalNow().Date;
+        _from = _to.AddDays(-6);   // 최근 7일
+        await base.OnInitializedAsync();
+    }
+
+    protected override async Task LoadAsync()
+    {
+        _codes = await Api.GetDefectCodesAsync();
+        _report = await Api.GetQualityAsync(_from, _to);
+    }
+
+    private Task SearchAsync() => RunAsync(async () =>
+    {
+        _report = null;
+        _report = await Api.GetQualityAsync(_from, _to);
+        Show($"{_from:MM-dd} ~ {_to:MM-dd} 불량 {_report.DefectQty}개");
+    });
+
+    private Task AddAsync() => RunAsync(async () =>
+    {
+        var code = await Api.RegisterDefectCodeAsync(_code, _name);
+        (_code, _name) = ("", "");
+        _codes = await Api.GetDefectCodesAsync();
+        Show($"불량 코드를 등록했습니다: {code.Code} {code.Name}");
+    });
+
+    private Task ToggleAsync(DefectCode c) => RunAsync(async () =>
+    {
+        var changed = await Api.SetDefectCodeActiveAsync(c.Code, !c.IsActive);
+        _codes = await Api.GetDefectCodesAsync();
+        Show($"{changed.Code} {(changed.IsActive ? "사용" : "사용 중지")}");
+    });
+}

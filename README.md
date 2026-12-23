@@ -26,6 +26,7 @@
 | #9 | 3단계 Blazor | Blazor 웹 화면 | [YouTube](https://youtu.be/IdmFbs9ODeE) | [글](https://skshpapa80.github.io/2026/12/09/csharp-mes-09/) |
 | #10 | 4단계 배포 | 로그인·권한·HTTPS·배포 (시즌 1 완결) | [YouTube](https://youtu.be/VU8ju7CpT8w) | [글](https://skshpapa80.github.io/2026/12/10/csharp-mes-10/) |
 | #11 | 시즌 2 | 작업자 기록과 감사 로그 | [YouTube](https://youtu.be/0CvRbD__Up8) | [글](https://skshpapa80.github.io/2026/12/20/csharp-mes-11/) |
+| #12 | 시즌 2 | BOM과 원자재 Lot 연결 | [YouTube](https://youtu.be/p2ozq6Tkiuc) | [글](https://skshpapa80.github.io/2026/12/21/csharp-mes-12/) |
 
 ## 주요 기능
 
@@ -37,6 +38,7 @@
 - **로그인과 권한** — 관리자/작업자, 5회 실패 시 5분 잠금, 계정 차단 즉시 반영
 - **작업자 기록 · 감사 로그** — Lot 이력에 투입자·완료자, 등록·상태 변경·로그인·계정 관리 기록 (관리자 전용 변경 기록 화면)
 - **BOM · 원자재 Lot 추적** — 공정 단위 BOM, 원자재 입고와 잔량, 투입 시 원자재 Lot 스캔, 제품 ↔ 원자재 양방향 추적
+- **품질 검사 · 불량 코드** — 공정 완료 때 불량을 코드별로 입력, 불량 코드 관리(사용 중지), 기간별 파레토와 공정별 불량률
 - **배포** — 다른 PC 에서는 HTTPS 만 허용, 배포 스크립트, 서버 실행 중 DB 백업
 
 ## 필요한 것
@@ -54,15 +56,15 @@ MiniMes.slnx
 │  ├─ MiniMes.Contracts            서버와 화면이 주고받는 DTO, JSON 규칙
 │  ├─ MiniMes.Api                  ASP.NET Core Web API 서버 + 관리 명령(사용자, 백업)
 │  ├─ MiniMes.ApiClient            API 호출 코드 (WPF, Blazor 공용)
-│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 원자재, 대시보드, 변경 기록)
+│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 원자재, 품질 분석, 대시보드, 변경 기록)
 │  ├─ MiniMes.Wpf                  WPF 화면 (품목 관리, 공정 루트, 작업지시, Lot 관리, POP, 대시보드)
 │  └─ Shared                       Api 와 Web 이 함께 쓰는 코드 (HTTPS 강제)
 ├─ tests/
-│  ├─ MiniMes.Core.Tests           도메인·OEE·원자재 단위 테스트 19개
+│  ├─ MiniMes.Core.Tests           도메인·OEE·원자재·불량 단위 테스트 24개
 │  ├─ MiniMes.Infrastructure.Tests SQLite 메모리 DB 테스트 8개
-│  ├─ MiniMes.Wpf.Tests            ViewModel 테스트 61개 (API 서버를 메모리에 띄워 HTTP 로 연결)
-│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재 테스트 42개
-│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 26개 (bUnit)
+│  ├─ MiniMes.Wpf.Tests            ViewModel 테스트 62개 (API 서버를 메모리에 띄워 HTTP 로 연결)
+│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질 테스트 46개
+│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 28개 (bUnit)
 └─ deploy/                         배포 스크립트와 안내
 ```
 
@@ -76,6 +78,7 @@ MiniMes.slnx
 | `Users/User.cs` | 사용자, 권한, 로그인 실패 잠금 | TB_USER |
 | `Audit/AuditLog.cs`, `AuditTrail.cs` | 감사 로그, 변경과 함께 기록하기 | TB_AUDIT_LOG |
 | `Materials/Material.cs` | BOM, 원자재 Lot과 잔량, 투입 원자재, 필요량 나누기 `MaterialAllocator` | TB_BOM, TB_MATERIAL_LOT, TB_LOT_MATERIAL |
+| `Quality/Defect.cs` | 불량 코드, Lot 불량 기록, 불량 합계 규칙 `DefectRules` | TB_DEFECT_CODE, TB_LOT_DEFECT |
 | `Abstractions/Repositories.cs` | 리포지토리 · UnitOfWork 인터페이스 | |
 
 ## 빌드와 테스트

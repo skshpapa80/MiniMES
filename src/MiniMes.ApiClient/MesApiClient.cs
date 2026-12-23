@@ -5,6 +5,7 @@ using System.Text.Json;
 using MiniMes.Contracts;
 using MiniMes.Core.Audit;
 using MiniMes.Core.Materials;
+using MiniMes.Core.Quality;
 using MiniMes.Core.Items;
 using MiniMes.Core.Routes;
 using MiniMes.Core.Services;
@@ -63,8 +64,22 @@ public class MesApiClient(HttpClient http, ApiSession? session = null)
         GetAsync<LotInfoDto>($"api/lots/scan?barcode={Uri.EscapeDataString(barcode)}");
     public Task<LotInfoDto> TrackInAsync(string lotId, string? equipment, IReadOnlyList<string>? materials = null) =>
         PostAsync<LotInfoDto>($"api/lots/{Uri.EscapeDataString(lotId)}/track-in", new TrackInRequest(equipment, materials));
-    public Task<LotInfoDto> TrackOutAsync(string lotId, int defect) =>
-        PostAsync<LotInfoDto>($"api/lots/{Uri.EscapeDataString(lotId)}/track-out", new TrackOutRequest(defect));
+    /// <summary>공정 완료. 불량이 없으면 defects 를 비워 둔다.</summary>
+    public Task<LotInfoDto> TrackOutAsync(string lotId, params DefectCount[] defects) =>
+        PostAsync<LotInfoDto>($"api/lots/{Uri.EscapeDataString(lotId)}/track-out", new TrackOutRequest(defects));
+
+    // 불량 코드 · 품질 분석 (EP13)
+    public Task<IReadOnlyList<DefectCode>> GetDefectCodesAsync() => GetAsync<IReadOnlyList<DefectCode>>("api/defect-codes");
+
+    public Task<DefectCode> RegisterDefectCodeAsync(string code, string name) =>
+        PostAsync<DefectCode>("api/defect-codes", new RegisterDefectCodeRequest(code, name));
+
+    public Task<DefectCode> SetDefectCodeActiveAsync(string code, bool active) =>
+        PostAsync<DefectCode>($"api/defect-codes/{Uri.EscapeDataString(code)}/active", new SetActiveRequest(active));
+
+    /// <summary>from ~ to (to 날짜 포함) 사이에 완료한 공정의 불량 분석</summary>
+    public Task<QualityReport> GetQualityAsync(DateTime from, DateTime to) =>
+        GetAsync<QualityReport>($"api/quality?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}");
 
     // 대시보드
     public Task<DashboardData> GetDashboardAsync(DateTime date) =>

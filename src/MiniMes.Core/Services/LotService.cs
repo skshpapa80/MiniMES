@@ -4,6 +4,7 @@ using MiniMes.Core.Common;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
+using MiniMes.Core.Quality;
 using MiniMes.Core.Routes;
 using MiniMes.Core.WorkOrders;
 
@@ -15,7 +16,7 @@ public record LotInfo(Lot Lot, Item Product, RouteStep? Current, RouteStep? Next
 /// <summary>Lot 생성, 공정 투입(Track-in)과 완료(Track-out).</summary>
 public class LotService(
     ILotRepository lots, IWorkOrderRepository orders, IItemRepository items,
-    IRouteRepository routes, IBomRepository boms, IMaterialLotRepository materials,
+    IRouteRepository routes, IBomRepository boms, IMaterialLotRepository materials, IDefectCodeRepository defectCodes,
     AuditTrail audit, IUnitOfWork unitOfWork, TimeProvider clock)
 {
     private DateTime Now => clock.GetLocalNow().DateTime;
@@ -87,17 +88,27 @@ public class LotService(
         return await GetInfoAsync(lot);
     }
 
-    public async Task<LotInfo> TrackOutAsync(string lotId, int defect)
+    /// <summary>공정 완료 — 불량은 반드시 불량 코드별로 입력한다. 불량이 없으면 빈 목록.</summary>
+    public async Task<LotInfo> TrackOutAsync(string lotId, IReadOnlyList<DefectCount> defects)
     {
         var info = await ScanAsync(lotId);
         var lot = info.Lot;
         if (lot.Status != LotStatus.Running) throw new DomainException("투입된 Lot이 아닙니다. 먼저 공정에 투입하세요.");
-        if (defect < 0 || defect > lot.Qty) throw new DomainException($"불량 수량은 0~{lot.Qty} 사이로 입력하세요.");
 
-        var good = lot.Qty - defect;
+        var counts = new List<DefectCount>();
+        foreach (var d in defects)
+        {
+            var code = await defectCodes.FindAsync(d.Code.Trim().ToUpperInvariant());
+            if (code is not { IsActive: true }) throw new DomainException($"사용할 수 없는 불량 코드입니다: {d.Code}");
+            counts.Add(d with { Code = code.Code });
+        }
+
         var isLast = info.Next == null;
-        lot.TrackOut(good, defect, audit.UserId, Now, isLast);
-        await audit.WriteAsync(AuditAction.TrackOut, lot.LotId, $"{lot.CurrentOpSeq} 공정, 양품 {good}, 불량 {defect}");
+        lot.TrackOut(counts, audit.UserId, Now, isLast);
+        var good = lot.Qty;
+        var defect = counts.Sum(x => x.Qty);
+        var detail = counts.Count == 0 ? "" : " (" + string.Join(" ", counts.Select(x => $"{x.Code}×{x.Qty}")) + ")";
+        await audit.WriteAsync(AuditAction.TrackOut, lot.LotId, $"{lot.CurrentOpSeq} 공정, 양품 {good}, 불량 {defect}{detail}");
 
         // 불량은 공정마다, 양품은 마지막 공정에서만 작업지시 실적에 더한다.
         var order = await GetRunningOrderAsync(lot.OrderNo);

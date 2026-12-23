@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MiniMes.Core.Items;
+using MiniMes.Core.Quality;
 using MiniMes.Core.Routes;
 
 namespace MiniMes.Infrastructure.Persistence;
@@ -17,6 +18,14 @@ internal static class SeedData
                 ItemCode = "FG-100", ItemName = "센서 모듈",
                 ItemType = ItemType.Finished, RouteCode = "R-FG100",
             });
+
+        // 자주 쓰는 불량 코드 (EP13) — 관리자가 더 추가하거나 사용 중지할 수 있다
+        b.Entity<DefectCode>().HasData(
+            new DefectCode { Code = "SOLDER", Name = "납땜 불량" },
+            new DefectCode { Code = "MISSING", Name = "부품 누락" },
+            new DefectCode { Code = "SCRATCH", Name = "외관 긁힘" },
+            new DefectCode { Code = "FUNC", Name = "기능 불량" },
+            new DefectCode { Code = "ETC", Name = "기타" });
 
         b.Entity<RouteStep>().HasData(
             new RouteStep { RouteCode = "R-FG100", OpSeq = 10, OpCode = "SMT", OpName = "SMT 실장", StdSeconds = 20 },

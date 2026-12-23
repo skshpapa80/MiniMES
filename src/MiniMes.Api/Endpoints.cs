@@ -1,6 +1,7 @@
 using MiniMes.Contracts;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
+using MiniMes.Core.Quality;
 using MiniMes.Core.Services;
 using MiniMes.Core.WorkOrders;
 
@@ -54,7 +55,7 @@ public static class Endpoints
         lots.MapPost("/{lotId}/track-in", async (string lotId, TrackInRequest r, ScopedRunner run) =>
             (await run.RunWithRetryAsync<LotService, LotInfo>(s => s.TrackInAsync(lotId, r.Equipment, r.Materials))).ToDto());
         lots.MapPost("/{lotId}/track-out", async (string lotId, TrackOutRequest r, ScopedRunner run) =>
-            (await run.RunWithRetryAsync<LotService, LotInfo>(s => s.TrackOutAsync(lotId, r.Defect))).ToDto());
+            (await run.RunWithRetryAsync<LotService, LotInfo>(s => s.TrackOutAsync(lotId, r.Defects))).ToDto());
     }
 
     public static void MapMaterials(this IEndpointRouteBuilder app)
@@ -76,6 +77,20 @@ public static class Endpoints
         });
     }
 
+    public static void MapQuality(this IEndpointRouteBuilder app)
+    {
+        var codes = app.MapGroup("/api/defect-codes");
+        codes.MapGet("/", (QualityService s) => s.GetCodesAsync());
+        codes.MapPost("/", (RegisterDefectCodeRequest r, QualityService s) =>
+            s.RegisterCodeAsync(r.Code, r.Name)).RequireAuthorization(Auth.ManagerOnly);
+        codes.MapPost("/{code}/active", (string code, SetActiveRequest r, QualityService s) =>
+            s.SetActiveAsync(code, r.Active)).RequireAuthorization(Auth.ManagerOnly);
+
+        // to 는 그날까지 포함
+        app.MapGet("/api/quality", (DateOnly from, DateOnly to, QualityService s) =>
+            s.GetReportAsync(from.ToDateTime(TimeOnly.MinValue), to.AddDays(1).ToDateTime(TimeOnly.MinValue)));
+    }
+
     public static void MapDashboard(this IEndpointRouteBuilder app) =>
         app.MapGet("/api/dashboard", (DateOnly date, DashboardService s) => s.GetAsync(date.ToDateTime(TimeOnly.MinValue)));
 
@@ -89,7 +104,7 @@ public static class Endpoints
         x.CanRelease, x.CanStart, x.CanReport, x.CanComplete, x.CanClose);
 
     private static LotDto ToDto(this Lot x) => new(
-        x.LotId, x.OrderNo, x.ItemCode, x.Qty, x.Status, x.CurrentOpSeq, x.Histories, x.Materials);
+        x.LotId, x.OrderNo, x.ItemCode, x.Qty, x.Status, x.CurrentOpSeq, x.Histories, x.Materials, x.Defects);
 
     private static LotInfoDto ToDto(this LotInfo x) => new(x.Lot.ToDto(), x.Product, x.Current, x.Next, x.Needs);
 

@@ -58,6 +58,8 @@ public static class Display
         AuditAction.UserDisabled => "사용자 차단",
         AuditAction.BomRegistered => "BOM 등록",
         AuditAction.MaterialReceived => "원자재 입고",
+        AuditAction.DefectCodeRegistered => "불량 코드 등록",
+        AuditAction.DefectCodeChanged => "불량 코드 변경",
         _ => action.ToString(),
     };
 }

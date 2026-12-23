@@ -3,6 +3,7 @@ using MiniMes.ApiClient;
 using System.Windows.Input;
 using MiniMes.Core.Common;
 using MiniMes.Core.Lots;
+using MiniMes.Core.Quality;
 using MiniMes.Wpf.Mvvm;
 
 namespace MiniMes.Wpf.ViewModels;
@@ -12,7 +13,8 @@ public class PopViewModel : PageViewModel
 {
     private readonly MesApiClient _api;
     private LotInfoDto? _info;
-    private string _barcode = "", _equipment = "", _defectQty = "", _materials = "";
+    private string _barcode = "", _equipment = "", _materials = "";
+    private IReadOnlyList<DefectEntry> _defects = [];
 
     public PopViewModel(MesApiClient api)
     {
@@ -34,6 +36,7 @@ public class PopViewModel : PageViewModel
         {
             if (!Set(ref _info, value)) return;
             OnPropertyChanged(nameof(Needs));
+            OnPropertyChanged(nameof(DefectLabel));
             CommandManager.InvalidateRequerySuggested();
         }
     }
@@ -45,7 +48,9 @@ public class PopViewModel : PageViewModel
     }
 
     public string Equipment { get => _equipment; set => Set(ref _equipment, value); }
-    public string DefectQty { get => _defectQty; set => Set(ref _defectQty, value); }
+    /// <summary>사용 중인 불량 코드마다 입력칸 하나 (EP13)</summary>
+    public IReadOnlyList<DefectEntry> Defects { get => _defects; private set => Set(ref _defects, value); }
+    public string DefectLabel => Info?.Current?.IsInspection == true ? "검사 불량" : "불량";
     public string Materials { get => _materials; set => Set(ref _materials, value); }   // 스캔한 원자재 Lot (띄어 쓰기로 여러 개)
 
     /// <summary>다음 공정에 넣을 원자재 안내 — 없으면 빈 문자열</summary>
@@ -54,16 +59,24 @@ public class PopViewModel : PageViewModel
         : "";
 
     /// <summary>화면을 다시 열면 보고 있던 Lot 의 최신 상태를 읽는다.</summary>
-    public override Task LoadAsync() => RefreshAsync();
+    public override async Task LoadAsync()
+    {
+        await TryAsync(LoadCodesAsync);
+        await RefreshAsync();
+    }
+
+    private async Task LoadCodesAsync() =>
+        Defects = (await _api.GetDefectCodesAsync()).Where(x => x.IsActive).Select(x => new DefectEntry(x.Code, x.Name)).ToList();
 
     private Task ScanAsync() => TryAsync(async () =>
     {
         var barcode = Barcode;
         Barcode = "";   // 다음 스캔을 바로 받을 수 있게 비운다
         Info = null;
+        if (Defects.Count == 0) await LoadCodesAsync();
         Info = await _api.ScanAsync(barcode);
         Equipment = Info.Next?.EquipmentCode ?? "";
-        DefectQty = "";
+        ClearDefects();
         Materials = "";
         Show($"스캔: {Info.Lot.LotId}");
     });
@@ -73,11 +86,19 @@ public class PopViewModel : PageViewModel
 
     private Task TrackOutAsync() => TrackAsync("완료", lotId =>
     {
-        var defect = 0;
-        if (!string.IsNullOrWhiteSpace(DefectQty) && !int.TryParse(DefectQty, out defect))
-            throw new DomainException("불량 수량은 숫자로 입력하세요.");
-        return _api.TrackOutAsync(lotId, defect);
+        var counts = new List<DefectCount>();
+        foreach (var d in Defects.Where(x => !string.IsNullOrWhiteSpace(x.Qty)))
+        {
+            if (!int.TryParse(d.Qty, out var qty)) throw new DomainException("불량 수량은 숫자로 입력하세요.");
+            if (qty != 0) counts.Add(new DefectCount(d.Code, qty));
+        }
+        return _api.TrackOutAsync(lotId, [.. counts]);
     });
+
+    private void ClearDefects()
+    {
+        foreach (var d in Defects) d.Qty = "";
+    }
 
     private async Task TrackAsync(string action, Func<string, Task<LotInfoDto>> track)
     {
@@ -87,7 +108,7 @@ public class PopViewModel : PageViewModel
         {
             var info = await track(lotId);
             Equipment = info.Next?.EquipmentCode ?? "";   // 앞 공정의 설비가 남지 않게
-            DefectQty = "";
+            ClearDefects();
             Materials = "";
             Show($"{step} {action}: {lotId}");
         });
@@ -99,4 +120,12 @@ public class PopViewModel : PageViewModel
         if (Info is not { } info) return;
         await TryAsync(async () => Info = await _api.ScanAsync(info.Lot.LotId));
     }
+}
+/// <summary>불량 코드 하나의 입력칸</summary>
+public class DefectEntry(string code, string name) : ObservableObject
+{
+    private string _qty = "";
+    public string Code { get; } = code;
+    public string Name { get; } = name;
+    public string Qty { get => _qty; set => Set(ref _qty, value); }
 }

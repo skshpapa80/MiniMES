@@ -13,7 +13,7 @@
             <td>@Display.Time(h.TrackOutDt)</td>
             <td>@(h.TrackOutDt == null ? "" : Display.User(h.TrackOutUser))</td>
             <td>@h.GoodQty</td>
-            <td>@h.DefectQty</td>
+            <td>@h.DefectQty @if (CodesOf(h) is { Length: > 0 } codes) { <small class="codes">(@codes)</small> }</td>
         </tr>
     }
     </tbody>
@@ -22,4 +22,8 @@
 
 @code {
     [Parameter] public IReadOnlyList<LotHistory>? Items { get; set; }
+    [Parameter] public IReadOnlyList<LotDefect>? Defects { get; set; }   // 불량 코드별 수량 (EP13)
+
+    private string CodesOf(LotHistory h) =>
+        string.Join(", ", (Defects ?? []).Where(d => d.OpSeq == h.OpSeq).Select(d => $"{d.DefectCode} {d.Qty}"));
 }

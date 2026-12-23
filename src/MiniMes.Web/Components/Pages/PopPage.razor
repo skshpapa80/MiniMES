@@ -29,11 +29,25 @@
     <div class="actions big">
         <label>설비 <input id="equipment" maxlength="30" @bind="_equipment" /></label>
         <button id="track-in" disabled="@(!CanTrackIn)" @onclick='() => TrackAsync("투입", id => Api.TrackInAsync(id, _equipment, MaterialIds()))'>투입</button>
-        <label>불량 <input id="defect" type="number" min="0" @bind="_defect" /></label>
-        <button id="track-out" disabled="@(!CanTrackOut)" @onclick='() => TrackAsync("완료", id => Api.TrackOutAsync(id, _defect ?? 0))'>완료</button>
+        <button id="track-out" disabled="@(!CanTrackOut)" @onclick='() => TrackAsync("완료", id => Api.TrackOutAsync(id, Defects()))'>완료</button>
     </div>
+
+    @if (_info?.Lot.Status == LotStatus.Running)
+    {
+        <div class="defects @(_info.Current?.IsInspection == true ? "inspection" : "")">
+            <span>@(_info.Current?.IsInspection == true ? "검사 불량" : "불량")</span>
+            @foreach (var d in _defects)
+            {
+                <label>@d.Name <input id="defect-@d.Code" type="number" min="0" @bind="d.Qty" /></label>
+            }
+            @{ var sum = _defects.Sum(x => x.Qty ?? 0); }
+            <b id="defect-total" class="@(sum > _info.Lot.Qty ? "over" : "")">
+                합계 @sum · @(sum > _info.Lot.Qty ? $"Lot 수량 {_info.Lot.Qty} 초과" : $"양품 {_info.Lot.Qty - sum}")
+            </b>
+        </div>
+    }
     <p id="message" class="message big @(IsError ? "error" : "")" role="status">@Message</p>
-    <HistoryTable Items="_info?.Lot.Histories" />
+    <HistoryTable Items="_info?.Lot.Histories" Defects="_info?.Lot.Defects" />
     <MaterialTable Items="_info?.Lot.Materials" />
 </div>
 
@@ -41,12 +55,25 @@
     private ElementReference _barcodeBox;
     private LotInfoDto? _info;
     private string _barcode = "", _equipment = "", _materials = "";
-    private int? _defect;
+    private List<DefectInput> _defects = [];
+
+    /// <summary>불량 코드 하나의 입력칸</summary>
+    private sealed class DefectInput(string code, string name)
+    {
+        public string Code { get; } = code;
+        public string Name { get; } = name;
+        public int? Qty { get; set; }
+    }
 
     private bool CanTrackIn => !Busy && _info is { Lot.Status: LotStatus.Waiting, Next: not null };
     private bool CanTrackOut => !Busy && _info?.Lot.Status == LotStatus.Running;
 
-    protected override Task LoadAsync() => Task.CompletedTask;
+    // 사용 중인 불량 코드만 입력칸으로 보여 준다
+    protected override async Task LoadAsync() =>
+        _defects = (await Api.GetDefectCodesAsync()).Where(x => x.IsActive).Select(x => new DefectInput(x.Code, x.Name)).ToList();
+
+    private DefectCount[] Defects() =>
+        _defects.Where(x => x.Qty is not null and not 0).Select(x => new DefectCount(x.Code, x.Qty!.Value)).ToArray();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -92,7 +119,7 @@
     private void Reset()
     {
         _equipment = _info?.Next?.EquipmentCode ?? "";
-        _defect = null;
+        foreach (var d in _defects) d.Qty = null;
         _materials = "";
     }
 

@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using MiniMes.Core.Quality;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MiniMes.Core.Abstractions;
@@ -123,7 +124,7 @@ public sealed class DatabaseTests : IDisposable
             await using (var db = NewDb())
             {
                 var lot = await new EfLotRepository(db).FindAsync(lotId);
-                lot!.TrackOut(lot.Qty - defect, defect, "worker", Now.AddMinutes(seq + 5), seq == 30);
+                lot!.TrackOut(defect == 0 ? [] : [new("SOLDER", defect)], "worker", Now.AddMinutes(seq + 5), seq == 30);
                 await new EfUnitOfWork(db).SaveChangesAsync();
             }
         }

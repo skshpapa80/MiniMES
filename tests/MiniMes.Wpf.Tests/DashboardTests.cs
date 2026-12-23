@@ -1,4 +1,5 @@
 using MiniMes.Contracts;
+using MiniMes.Core.Quality;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MiniMes.Core.Lots;
@@ -46,7 +47,7 @@ public sealed class DashboardTests : IDisposable
         _clock.At(9, inMin);
         await DoAsync<LotService, LotInfo>(s => s.TrackInAsync(lotId, eq));
         _clock.At(9, outMin);
-        await DoAsync<LotService, LotInfo>(s => s.TrackOutAsync(lotId, defect));
+        await DoAsync<LotService, LotInfo>(s => s.TrackOutAsync(lotId, defect == 0 ? [] : [new("SOLDER", defect)]));
     }
 
     private async Task<DashboardViewModel> OpenAsync()

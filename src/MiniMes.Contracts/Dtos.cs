@@ -1,6 +1,7 @@
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
+using MiniMes.Core.Quality;
 using MiniMes.Core.Routes;
 using MiniMes.Core.Services;
 using MiniMes.Core.Users;
@@ -19,7 +20,8 @@ public record WorkOrderDto(
 
 public record LotDto(
     string LotId, string OrderNo, string ItemCode, int Qty,
-    LotStatus Status, int CurrentOpSeq, IReadOnlyList<LotHistory> Histories, IReadOnlyList<LotMaterial> Materials);
+    LotStatus Status, int CurrentOpSeq, IReadOnlyList<LotHistory> Histories, IReadOnlyList<LotMaterial> Materials,
+    IReadOnlyList<LotDefect> Defects);
 
 public record LotInfoDto(LotDto Lot, Item Product, RouteStep? Current, RouteStep? Next, IReadOnlyList<MaterialNeed> Needs);
 
@@ -55,4 +57,9 @@ public record RegisterBomRequest(int OpSeq, string ChildCode, int QtyPer);
 
 public record ReceiveMaterialRequest(string ItemCode, int Qty, string? SupplierLot);
 
-public record TrackOutRequest(int Defect);
+/// <summary>불량은 코드별 수량. 불량이 없으면 빈 목록.</summary>
+public record TrackOutRequest(IReadOnlyList<DefectCount> Defects);
+
+public record RegisterDefectCodeRequest(string Code, string Name);
+
+public record SetActiveRequest(bool Active);

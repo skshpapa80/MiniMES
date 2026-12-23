@@ -1,0 +1,37 @@
+@* 파레토 차트: 많은 불량부터 막대, 누적 비율은 꺾은선 (오른쪽 축 0~100%) *@
+<svg class="pareto" viewBox="0 0 @W @H" role="img" aria-label="불량 파레토">
+    @for (var p = 0; p <= 100; p += 25)
+    {
+        var y = Y(p / 100.0);
+        <g>
+            <line class="grid" x1="@L" x2="@(W - R)" y1="@y" y2="@y" />
+            <text class="axis" x="@(W - R + 8)" y="@(y + 5)">@(p)%</text>
+        </g>
+    }
+    @for (var i = 0; i < Rows.Count; i++)
+    {
+        var r = Rows[i];
+        var h = (H - T - B) * r.Qty / (double)Max;
+        <g>
+            <rect class="bar @(i == 0 ? "top" : "")" x="@(X(i) - Bw / 2)" y="@(H - B - h)" width="@Bw" height="@h" />
+            <text class="qty" x="@X(i)" y="@(H - B - h - 8)">@r.Qty</text>
+            <text class="label" x="@X(i)" y="@(H - B + 24)">@r.Name</text>
+        </g>
+    }
+    <polyline class="cum" points="@string.Join(" ", Rows.Select((r, i) => $"{X(i):0.#},{Y(r.CumulativeShare):0.#}"))" />
+    @for (var i = 0; i < Rows.Count; i++)
+    {
+        <circle class="cum" cx="@X(i)" cy="@Y(Rows[i].CumulativeShare)" r="5" />
+    }
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<DefectParetoRow> Rows { get; set; } = [];
+
+    private const int W = 760, H = 320, L = 20, R = 56, T = 24, B = 40;
+    private int Max => Math.Max(1, Rows.Max(x => x.Qty));
+    private double Step => (W - L - R) / (double)Math.Max(1, Rows.Count);
+    private double Bw => Math.Min(90, Step * 0.6);
+    private double X(int i) => L + Step * (i + 0.5);
+    private static double Y(double share) => H - B - (H - T - B) * share;
+}

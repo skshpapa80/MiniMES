@@ -20,6 +20,8 @@ public enum AuditAction
     UserDisabled,     // 사용자 차단
     BomRegistered,    // BOM 등록 (EP12)
     MaterialReceived, // 원자재 입고
+    DefectCodeRegistered, // 불량 코드 등록 (EP13)
+    DefectCodeChanged,    // 불량 코드 사용/중지
 }
 
 /// <summary>감사 로그 (TB_AUDIT_LOG) — 누가 · 언제 · 무엇을 했는지. 한 번 쓰면 바꾸지 않는다.</summary>

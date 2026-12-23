@@ -3,6 +3,7 @@ using MiniMes.Core.Audit;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
+using MiniMes.Core.Quality;
 using MiniMes.Core.Routes;
 using MiniMes.Core.Users;
 using MiniMes.Core.WorkOrders;
@@ -19,6 +20,7 @@ public class MesDbContext(DbContextOptions<MesDbContext> options) : DbContext(op
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<BomLine> BomLines => Set<BomLine>();
     public DbSet<MaterialLot> MaterialLots => Set<MaterialLot>();
+    public DbSet<DefectCode> DefectCodes => Set<DefectCode>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -2,6 +2,7 @@ using MiniMes.Core.Audit;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
+using MiniMes.Core.Quality;
 using MiniMes.Core.Routes;
 using MiniMes.Core.Users;
 using MiniMes.Core.WorkOrders;
@@ -59,6 +60,13 @@ public interface IMaterialLotRepository
     Task<IReadOnlyList<MaterialLot>> ListAsync(string? itemCode, CancellationToken ct = default);
     Task<int> NextSequenceAsync(DateTime date, CancellationToken ct = default);
     Task AddAsync(MaterialLot lot, CancellationToken ct = default);
+}
+
+public interface IDefectCodeRepository
+{
+    Task<DefectCode?> FindAsync(string code, CancellationToken ct = default);
+    Task<IReadOnlyList<DefectCode>> ListAsync(CancellationToken ct = default);
+    Task AddAsync(DefectCode code, CancellationToken ct = default);
 }
 
 public interface IUserRepository

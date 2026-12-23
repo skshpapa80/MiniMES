@@ -3,6 +3,7 @@ using MiniMes.Core.Abstractions;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
+using MiniMes.Core.Quality;
 using MiniMes.Core.Routes;
 using MiniMes.Core.WorkOrders;
 using MiniMes.Infrastructure.Persistence;
@@ -67,6 +68,7 @@ public class EfLotRepository(MesDbContext db) : ILotRepository
         db.Lots
             .Include(x => x.Histories.OrderBy(h => h.OpSeq))
             .Include(x => x.Materials.OrderBy(m => m.Id))
+            .Include(x => x.Defects.OrderBy(d => d.Id))
             .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.LotId == lotId, ct);
 
@@ -90,6 +92,7 @@ public class EfLotRepository(MesDbContext db) : ILotRepository
         db.Lots.AsNoTracking()
             .Include(x => x.Histories.OrderBy(h => h.OpSeq))
             .Include(x => x.Materials.OrderBy(m => m.Id))
+            .Include(x => x.Defects.OrderBy(d => d.Id))
             .AsSplitQuery();
 
     public async Task<int> NextSequenceAsync(DateTime date, string lineCode, CancellationToken ct = default)
@@ -131,6 +134,17 @@ public class EfMaterialLotRepository(MesDbContext db) : IMaterialLotRepository
     }
 
     public async Task AddAsync(MaterialLot lot, CancellationToken ct = default) => await db.MaterialLots.AddAsync(lot, ct);
+}
+
+public class EfDefectCodeRepository(MesDbContext db) : IDefectCodeRepository
+{
+    public Task<DefectCode?> FindAsync(string code, CancellationToken ct = default) =>
+        db.DefectCodes.FirstOrDefaultAsync(x => x.Code == code, ct);
+
+    public async Task<IReadOnlyList<DefectCode>> ListAsync(CancellationToken ct = default) =>
+        await db.DefectCodes.AsNoTracking().OrderBy(x => x.Code).ToListAsync(ct);
+
+    public async Task AddAsync(DefectCode code, CancellationToken ct = default) => await db.DefectCodes.AddAsync(code, ct);
 }
 
 public class EfUnitOfWork(MesDbContext db) : IUnitOfWork

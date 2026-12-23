@@ -1,4 +1,5 @@
 using MiniMes.Contracts;
+using MiniMes.Core.Quality;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MiniMes.Core.Abstractions;
@@ -130,7 +131,7 @@ public sealed class LotTests : IDisposable
         await vm.TrackOutCommand.ExecuteAsync();
 
         await vm.TrackInCommand.ExecuteAsync();
-        vm.DefectQty = "2";
+        vm.Defects.Single(x => x.Code == "SOLDER").Qty = "2";
         await vm.TrackOutCommand.ExecuteAsync();
         Assert.Equal(0, (await ReadOrderAsync(order.OrderNo)).GoodQty);    // 양품은 아직
         Assert.Equal(2, (await ReadOrderAsync(order.OrderNo)).DefectQty);  // 불량은 바로
@@ -144,6 +145,31 @@ public sealed class LotTests : IDisposable
         Assert.Equal("EQ-01", vm.Info.Lot.Histories[0].EquipmentCode);
         var saved = await ReadOrderAsync(order.OrderNo);
         Assert.Equal((48, 2), (saved.GoodQty, saved.DefectQty));
+    }
+
+    [Fact]
+    public async Task 불량은_코드별로_입력하고_완료하면_입력칸을_비운다()
+    {
+        var order = await StartedOrderAsync();
+        var lot = await NewLotAsync(order.OrderNo, 20);
+        var vm = await ScanAsync(lot.LotId);
+        Assert.Equal(["ETC", "FUNC", "MISSING", "SCRATCH", "SOLDER"], vm.Defects.Select(x => x.Code));
+
+        await vm.TrackInCommand.ExecuteAsync();
+        Assert.Equal("불량", vm.DefectLabel);
+        vm.Defects.Single(x => x.Code == "MISSING").Qty = "3";
+        vm.Defects.Single(x => x.Code == "SCRATCH").Qty = "1";
+        await vm.TrackOutCommand.ExecuteAsync();
+
+        Assert.False(vm.IsError, vm.Message);
+        Assert.Equal([("MISSING", 3), ("SCRATCH", 1)], vm.Info!.Lot.Defects.Select(x => (x.DefectCode, x.Qty)));
+        Assert.All(vm.Defects, x => Assert.Equal("", x.Qty));
+        Assert.Equal(16, vm.Info.Lot.Qty);
+
+        await vm.TrackInCommand.ExecuteAsync();
+        await vm.TrackOutCommand.ExecuteAsync();
+        await vm.TrackInCommand.ExecuteAsync();
+        Assert.Equal("검사 불량", vm.DefectLabel);   // 검사 공정은 따로 표시
     }
 
     [Fact]
@@ -188,7 +214,7 @@ public sealed class LotTests : IDisposable
         Assert.False(vm.TrackInCommand.CanExecute(null));
         Assert.True(vm.TrackOutCommand.CanExecute(null));
 
-        vm.DefectQty = "10";   // 전량 불량이면 남은 공정 없이 종료
+        vm.Defects.Single(x => x.Code == "SOLDER").Qty = "10";   // 전량 불량이면 남은 공정 없이 종료
         await vm.TrackOutCommand.ExecuteAsync();
         Assert.Equal(LotStatus.Finished, vm.Info?.Lot.Status);
         Assert.False(vm.TrackInCommand.CanExecute(null));
@@ -220,12 +246,12 @@ public sealed class LotTests : IDisposable
         var lot = await NewLotAsync(order.OrderNo, 10);
         var vm = await ScanAsync(lot.LotId);
         await vm.TrackInCommand.ExecuteAsync();
-        vm.DefectQty = defect;
+        vm.Defects.Single(x => x.Code == "SOLDER").Qty = defect;
         await vm.TrackOutCommand.ExecuteAsync();
 
         Assert.True(vm.IsError);
         Assert.Equal(LotStatus.Running, vm.Info?.Lot.Status);
-        Assert.Equal(defect, vm.DefectQty);
+        Assert.Equal(defect, vm.Defects.Single(x => x.Code == "SOLDER").Qty);
         Assert.Equal(0, (await ReadOrderAsync(order.OrderNo)).DefectQty);
     }
 
@@ -236,7 +262,7 @@ public sealed class LotTests : IDisposable
         var lot = await NewLotAsync(order.OrderNo, 10);
         var vm = await ScanAsync(lot.LotId);
         await vm.TrackInCommand.ExecuteAsync();
-        vm.DefectQty = "3";
+        vm.Defects.Single(x => x.Code == "SOLDER").Qty = "3";
         await vm.TrackOutCommand.ExecuteAsync();
 
         Assert.Equal("L261130-A-0002", (await NewLotAsync(order.OrderNo, 3)).LotId);
@@ -310,8 +336,8 @@ public sealed class LotTests : IDisposable
         var vm = await ScanAsync(lot1.LotId);
         await vm.TrackInCommand.ExecuteAsync();
 
-        vm.DefectQty = "1";
-        _hook.BeforeNextSave = () => OtherTerminalAsync<LotService, LotInfo>(s => s.TrackOutAsync(lot2.LotId, 2));
+        vm.Defects.Single(x => x.Code == "SOLDER").Qty = "1";
+        _hook.BeforeNextSave = () => OtherTerminalAsync<LotService, LotInfo>(s => s.TrackOutAsync(lot2.LotId, [new("SOLDER", 2)]));
         await vm.TrackOutCommand.ExecuteAsync();
 
         Assert.False(vm.IsError, vm.Message);
@@ -326,8 +352,8 @@ public sealed class LotTests : IDisposable
         var vm = await ScanAsync(lot.LotId);
         await vm.TrackInCommand.ExecuteAsync();
 
-        vm.DefectQty = "1";
-        _hook.BeforeNextSave = () => OtherTerminalAsync<LotService, LotInfo>(s => s.TrackOutAsync(lot.LotId, 1));
+        vm.Defects.Single(x => x.Code == "SOLDER").Qty = "1";
+        _hook.BeforeNextSave = () => OtherTerminalAsync<LotService, LotInfo>(s => s.TrackOutAsync(lot.LotId, [new("SOLDER", 1)]));
         await vm.TrackOutCommand.ExecuteAsync();
 
         Assert.True(vm.IsError);

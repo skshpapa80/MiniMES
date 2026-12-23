@@ -70,12 +70,29 @@
                      AutomationProperties.AutomationId="Equipment" />
             <Button Content="투입" Command="{Binding TrackInCommand}" Style="{StaticResource Action}" FontSize="22"
                     Padding="36,12" Margin="14,0,40,0" AutomationProperties.AutomationId="TrackIn" />
-            <TextBlock Text="불량" FontSize="18" VerticalAlignment="Center" Margin="0,0,8,0" />
-            <TextBox Text="{Binding DefectQty, UpdateSourceTrigger=PropertyChanged}" Width="90" FontSize="20" MaxLength="7" VerticalContentAlignment="Center"
-                     AutomationProperties.AutomationId="DefectQty" />
             <Button Content="완료" Command="{Binding TrackOutCommand}" Style="{StaticResource Action}" FontSize="22"
                     Padding="36,12" Margin="14,0,0,0" AutomationProperties.AutomationId="TrackOut" />
         </StackPanel>
+
+        <!-- 불량 코드별 수량 (EP13) -->
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <TextBlock Text="{Binding DefectLabel}" FontSize="18" FontWeight="Bold" Foreground="#B91C1C" VerticalAlignment="Center"
+                       Width="90" AutomationProperties.AutomationId="DefectLabel" />
+            <ItemsControl ItemsSource="{Binding Defects}" AutomationProperties.AutomationId="Defects">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
+                            <TextBlock Text="{Binding Name}" FontSize="17" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Text="{Binding Qty, UpdateSourceTrigger=PropertyChanged}" Width="60" FontSize="18" MaxLength="7"
+                                     VerticalContentAlignment="Center" AutomationProperties.AutomationId="{Binding Code, StringFormat=Defect_{0}}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </DockPanel>
 
         <DataGrid DockPanel.Dock="Bottom" ItemsSource="{Binding Info.Lot.Materials}" FontSize="16" MaxHeight="150" Margin="0,12,0,0"
                   AutomationProperties.AutomationId="MaterialGrid">

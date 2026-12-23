@@ -1,4 +1,5 @@
 using System.Net;
+using MiniMes.Core.Quality;
 using System.Net.Http.Json;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
@@ -80,6 +81,8 @@ public sealed class ApiTests : IDisposable
 
     private record Problem(string? Detail);
 
+    private static DefectCount[] D(int n) => n == 0 ? [] : [new("SOLDER", n)];   // 불량 n개 (EP13: 코드별)
+
     private sealed class MovableClock : TimeProvider
     {
         public TimeSpan Offset { get; set; }
@@ -102,7 +105,7 @@ public sealed class ApiTests : IDisposable
         for (var i = 0; i < 3; i++)
         {
             await _api.TrackInAsync(lot.LotId, "EQ-1");
-            await _api.TrackOutAsync(lot.LotId, i == 1 ? 2 : 0);
+            await _api.TrackOutAsync(lot.LotId, D(i == 1 ? 2 : 0));
         }
         var info = await _api.ScanAsync(lot.LotId.ToLowerInvariant());
         Assert.Equal(3, info.Lot.Histories.Count);
@@ -221,7 +224,8 @@ public sealed class ApiTests : IDisposable
     private static readonly string[] GetUrls =
         ["/api/items", "/api/items/producible", "/api/routes", "/api/routes/steps?routeCode=R", "/api/orders", "/api/orders/open",
          "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30",
-         "/api/items/FG-100/bom", "/api/materials", "/api/materials/A/trace"];
+         "/api/items/FG-100/bom", "/api/materials", "/api/materials/A/trace",
+         "/api/defect-codes", "/api/quality?from=2026-11-30&to=2026-11-30"];
 
     private static readonly (string Url, string Json)[] ManagerPosts =
     [
@@ -234,10 +238,11 @@ public sealed class ApiTests : IDisposable
         ("/api/lots", """{"orderNo":"A","lineCode":"A","qty":1}"""),
         ("/api/items/FG-100/bom", """{"opSeq":10,"childCode":"RM-PCB","qtyPer":1}"""),
         ("/api/materials", """{"itemCode":"RM-PCB","qty":1,"supplierLot":null}"""),
+        ("/api/defect-codes", """{"code":"A","name":"A"}"""), ("/api/defect-codes/ETC/active", """{"active":true}"""),
     ];
 
     private static readonly (string Url, string Json)[] WorkerPosts =
-        [("/api/lots/A/track-in", """{"equipment":null}"""), ("/api/lots/A/track-out", """{"defect":0}""")];
+        [("/api/lots/A/track-in", """{"equipment":null}"""), ("/api/lots/A/track-out", """{"defects":[]}""")];
 
     private static readonly string[] ManagerGets = ["/api/audit?date=2026-11-30"];
 
@@ -378,7 +383,7 @@ public sealed class ApiTests : IDisposable
         var workerHttp = _factory.CreateClient();
         var worker = await LoginAsync(_factory, workerHttp, "worker");
         await worker.TrackInAsync(lot.LotId, null);
-        var info = await worker.TrackOutAsync(lot.LotId, 1);
+        var info = await worker.TrackOutAsync(lot.LotId, D(1));
 
         var history = info.Lot.Histories.Single();
         Assert.Equal(("worker", "worker"), (history.TrackInUser, history.TrackOutUser));
@@ -412,7 +417,7 @@ public sealed class ApiTests : IDisposable
         await _api.TrackInAsync(lot.LotId, null);
         await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
         {
-            try { await _api.TrackOutAsync(lot.LotId, 0); } catch (ApiException) { }
+            try { await _api.TrackOutAsync(lot.LotId); } catch (ApiException) { }
         }));
 
         var logs = await _api.GetAuditAsync(Today);
@@ -499,7 +504,7 @@ public sealed class ApiTests : IDisposable
         Assert.Equal((lotId, 10, 70, "worker"), (usage.LotId, usage.OpSeq, usage.Qty, usage.UsedBy));
 
         // BOM 이 없는 다음 공정은 그대로 진행된다
-        await worker.TrackOutAsync(lotId, 0);
+        await worker.TrackOutAsync(lotId);
         await worker.TrackInAsync(lotId, null);
         Assert.Equal(3, (await _api.GetLotsAsync()).Single().Materials.Count);
 
@@ -545,6 +550,110 @@ public sealed class ApiTests : IDisposable
 
         Assert.Equal(1, ok.Count(x => x));
         Assert.Equal(40, (await _api.GetMaterialLotsAsync()).Single().RemainingQty);
+    }
+
+    // ------------------------------------------------------------ 품질 검사와 불량 코드 (EP13)
+
+    private async Task<string> RunningLotAsync(WorkOrderDto order, int qty)
+    {
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", qty);
+        await _api.TrackInAsync(lot.LotId, null);
+        return lot.LotId;
+    }
+
+    [Fact]
+    public async Task 불량은_코드별로_남고_파레토와_공정별_불량률로_모인다()
+    {
+        var order = await StartedOrderAsync(200);
+        var a = await RunningLotAsync(order, 50);
+        var b = await RunningLotAsync(order, 30);
+
+        await _api.TrackOutAsync(a, new("solder", 3), new("MISSING", 1));            // SMT
+        await _api.TrackOutAsync(b, new DefectCount("SOLDER", 2));
+        await _api.TrackInAsync(a, null); await _api.TrackOutAsync(a);                // ASSY
+        await _api.TrackInAsync(a, null);
+        var info = await _api.TrackOutAsync(a, new("FUNC", 2), new("SOLDER", 1));    // INSP (검사)
+
+        Assert.Equal(43, info.Lot.Qty);
+        Assert.Equal([(10, "SOLDER", 3), (10, "MISSING", 1), (30, "FUNC", 2), (30, "SOLDER", 1)],
+            info.Lot.Defects.Select(x => (x.OpSeq, x.DefectCode, x.Qty)));
+        Assert.Equal((43, 9), (await _api.GetOrdersAsync()).Select(x => (x.GoodQty, x.DefectQty)).Single());
+
+        var report = await _api.GetQualityAsync(Today, Today);
+        Assert.Equal(9, report.DefectQty);
+        Assert.Equal([("SOLDER", "납땜 불량", 6), ("FUNC", "기능 불량", 2), ("MISSING", "부품 누락", 1)],
+            report.Pareto.Select(x => (x.Code, x.Name, x.Qty)));
+        Assert.Equal([6 / 9.0, 8 / 9.0, 1.0], report.Pareto.Select(x => x.CumulativeShare), new RoundedEquality());
+        Assert.Equal([(10, false, 80, 6), (20, false, 46, 0), (30, true, 46, 3)],
+            report.Steps.Select(x => (x.OpSeq, x.IsInspection, x.InputQty, x.DefectQty)));
+        Assert.Empty((await _api.GetQualityAsync(Today.AddDays(-3), Today.AddDays(-1))).Pareto);
+
+        Assert.Contains(await _api.GetAuditAsync(Today), x => x.Action == AuditAction.TrackOut && x.Detail!.EndsWith("(SOLDER×3 MISSING×1)"));
+    }
+
+    private sealed class RoundedEquality : IEqualityComparer<double>
+    {
+        public bool Equals(double x, double y) => Math.Abs(x - y) < 1e-9;
+        public int GetHashCode(double obj) => 0;
+    }
+
+    [Fact]
+    public async Task 사용할_수_없는_불량_코드는_거부하고_Lot은_그대로다()
+    {
+        var order = await StartedOrderAsync();
+        var lot = await RunningLotAsync(order, 10);
+        await _api.SetDefectCodeActiveAsync("scratch", false);
+
+        foreach (var bad in new DefectCount[][] { [new("NOPE", 1)], [new("SCRATCH", 1)], [new("SOLDER", 0)],
+                                                  [new("SOLDER", 1), new("solder", 1)], [new("SOLDER", 11)] })
+            await Assert.ThrowsAsync<ApiException>(() => _api.TrackOutAsync(lot, bad));
+        Assert.Equal(LotStatus.Running, (await _api.ScanAsync(lot)).Lot.Status);
+        Assert.Equal(0, (await _api.GetOrdersAsync()).Single().DefectQty);
+
+        await _api.SetDefectCodeActiveAsync("SCRATCH", true);
+        Assert.Equal(9, (await _api.TrackOutAsync(lot, new DefectCount("SCRATCH", 1))).Lot.Qty);
+    }
+
+    [Fact]
+    public async Task 불량_코드는_등록하고_사용_중지할_뿐_지우지_않는다()
+    {
+        var code = await _api.RegisterDefectCodeAsync(" bend ", " 휨 ");
+        Assert.Equal(("BEND", "휨", true), (code.Code, code.Name, code.IsActive));
+        foreach (var (c, n) in new[] { ("BEND", "중복"), ("bad code!", "공백"), ("X", ""), (new string('A', 21), "길다") })
+            await Assert.ThrowsAsync<ApiException>(() => _api.RegisterDefectCodeAsync(c, n));
+        await Assert.ThrowsAsync<ApiException>(() => _api.SetDefectCodeActiveAsync("NOPE", false));
+
+        Assert.False((await _api.SetDefectCodeActiveAsync("BEND", false)).IsActive);
+        Assert.Equal(["BEND", "ETC", "FUNC", "MISSING", "SCRATCH", "SOLDER"], (await _api.GetDefectCodesAsync()).Select(x => x.Code));
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.DeleteAsync("/api/defect-codes/BEND")).StatusCode);   // 삭제 주소는 없다
+
+        var logs = await _api.GetAuditAsync(Today);
+        Assert.Contains(logs, x => x.Action == AuditAction.DefectCodeRegistered && x.Target == "BEND");
+        Assert.Contains(logs, x => x.Action == AuditAction.DefectCodeChanged && x.Detail == "사용 중지");
+
+        await Assert.ThrowsAsync<ApiException>(() => _api.GetQualityAsync(Today, Today.AddDays(-1)));
+        await Assert.ThrowsAsync<ApiException>(() => _api.GetQualityAsync(Today.AddDays(-40), Today));
+    }
+
+    [Fact]
+    public async Task 코드_없이_수량만_있는_예전_불량도_파레토에_나온다()
+    {
+        var order = await StartedOrderAsync();
+        var lot = await RunningLotAsync(order, 10);
+        await _api.TrackOutAsync(lot, new DefectCount("SOLDER", 2));
+
+        // EP13 이전 데이터처럼 코드 기록만 지운다 (수량은 공정 이력에 남아 있음)
+        SqliteConnection.ClearAllPools();
+        await using (var c = new SqliteConnection($"Data Source={_db}"))
+        {
+            await c.OpenAsync();
+            await using var cmd = c.CreateCommand();
+            cmd.CommandText = "DELETE FROM TB_LOT_DEFECT";
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+
+        var row = Assert.Single((await _api.GetQualityAsync(Today, Today)).Pareto);
+        Assert.Equal((QualityService.Uncoded, "코드 없음 (EP13 이전)", 2), (row.Code, row.Name, row.Qty));
     }
 
     [Theory]

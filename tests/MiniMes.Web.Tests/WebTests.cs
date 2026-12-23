@@ -1,4 +1,5 @@
 using System.Globalization;
+using MiniMes.Core.Quality;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -87,6 +88,13 @@ public sealed class WebTests : BunitContext
 
     private static string Text(IRenderedComponent<IComponent> page, string selector) => page.Find(selector).TextContent.Trim();
 
+    // 찾기와 이벤트를 렌더러 스레드에서 한 번에 한다. 그 사이 화면이 다시 그려지면 찾은 요소가 무효가 된다.
+    private static void Do(IRenderedComponent<IComponent> page, string selector, Action<IElement> act)
+    {
+        page.WaitForElement(selector, TimeSpan.FromSeconds(5));
+        page.InvokeAsync(() => act(page.Find(selector))).GetAwaiter().GetResult();
+    }
+
     private static void Wait(IRenderedComponent<IComponent> page, string selector, string expected) =>
         page.WaitForAssertion(() => Assert.Contains(expected, Text(page, selector)), TimeSpan.FromSeconds(5));
 
@@ -100,30 +108,30 @@ public sealed class WebTests : BunitContext
         page.WaitForAssertion(() => Assert.Contains("센서 모듈", page.Find("#item").TextContent));
         Assert.True(page.Find("#create").HasAttribute("disabled"));
 
-        page.Find("#item").Change("FG-100");
-        page.Find("#goal").Change("100");
-        page.Find("#create").Click();
+        Do(page, "#item", x => x.Change("FG-100"));
+        Do(page, "#goal", x => x.Change("100"));
+        Do(page, "#create", x => x.Click());
         Wait(page, "#message", "만들었습니다: WO-261130-0001");
         Assert.Equal("release", Enabled(page));
 
-        page.Find("#release").Click();
+        Do(page, "#release", x => x.Click());
         Wait(page, "#message", "확정:");
         Assert.Equal("start", Enabled(page));
-        page.Find("#start").Click();
+        Do(page, "#start", x => x.Click());
         Wait(page, "#message", "작업 시작:");
         Assert.Equal("report,complete", Enabled(page));
 
-        page.Find("#good").Change("40");
-        page.Find("#defect").Change("2");
-        page.Find("#report").Click();
+        Do(page, "#good", x => x.Change("40"));
+        Do(page, "#defect", x => x.Change("2"));
+        Do(page, "#report", x => x.Click());
         Wait(page, "#message", "실적 등록:");
         Wait(page, "tr.selected", "40%");
         Assert.Equal("", page.Find("#good").GetAttribute("value") ?? "");
 
-        page.Find("#complete").Click();
+        Do(page, "#complete", x => x.Click());
         Wait(page, "#message", "완료:");
         Assert.Equal("close", Enabled(page));
-        page.Find("#close").Click();
+        Do(page, "#close", x => x.Click());
         Wait(page, "#message", "마감:");
         Assert.Equal("", Enabled(page));
     }
@@ -136,7 +144,7 @@ public sealed class WebTests : BunitContext
         page.WaitForElement("#orders tbody tr").Click();
         await _api.ReleaseAsync(order);
 
-        page.Find("#release").Click();
+        Do(page, "#release", x => x.Click());
         Wait(page, "#message", "다른 단말에서 먼저");
         Assert.Contains("error", page.Find("#message").ClassName);
         page.WaitForAssertion(() => Assert.Equal("start", Enabled(page)));
@@ -149,7 +157,7 @@ public sealed class WebTests : BunitContext
         var page = Render<WorkOrdersPage>();
         page.WaitForElement("#orders tbody tr").Click();
         page.WaitForAssertion(() => Assert.Equal("release", Enabled(page)));
-        page.Find("#filter").Change("Closed");
+        Do(page, "#filter", x => x.Change("Closed"));
         page.WaitForAssertion(() => Assert.Empty(page.FindAll("#orders tbody tr")));
         Assert.Equal("", Enabled(page));
     }
@@ -164,7 +172,7 @@ public sealed class WebTests : BunitContext
         var gate = new TaskCompletionSource();
         _network.Before = r => r.Method == HttpMethod.Post ? gate.Task : Task.CompletedTask;
         var before = _network.Requests;
-        page.Find("#release").Click();
+        Do(page, "#release", x => x.Click());
         page.WaitForAssertion(() => Assert.True(page.Find("#release").HasAttribute("disabled")));
         Assert.Equal(before + 1, _network.Requests);
         gate.SetResult();
@@ -177,13 +185,13 @@ public sealed class WebTests : BunitContext
         var order = await StartedOrderAsync();
         var page = Render<LotsPage>();
         page.WaitForAssertion(() => Assert.Contains(order.OrderNo, page.Find("#order").TextContent));
-        page.Find("#order").Change(order.OrderNo);
-        page.Find("#qty").Change("60");
-        page.Find("#create").Click();
+        Do(page, "#order", x => x.Change(order.OrderNo));
+        Do(page, "#qty", x => x.Change("60"));
+        Do(page, "#create", x => x.Click());
         Wait(page, "#message", "L261130-A-0001");
 
-        page.Find("#qty").Change("60");
-        page.Find("#create").Click();
+        Do(page, "#qty", x => x.Change("60"));
+        Do(page, "#create", x => x.Click());
         Wait(page, "#message", "더 만들 수 있는 수량: 40");
         Assert.Equal("60", page.Find("#qty").GetAttribute("value"));   // 입력값 유지
     }
@@ -195,19 +203,19 @@ public sealed class WebTests : BunitContext
         var lot = await _api.CreateLotAsync(order.OrderNo, "A", 50);
         var page = Render<PopPage>();
 
-        page.Find("#barcode").Change($" {lot.LotId.ToLowerInvariant()} ");
-        page.Find("form").Submit();
+        Do(page, "#barcode", x => x.Change($" {lot.LotId.ToLowerInvariant()} "));
+        Do(page, "form", x => x.Submit());
         Wait(page, "#step", "- → SMT 실장");
         Assert.Equal("", page.Find("#barcode").GetAttribute("value") ?? "");
 
         foreach (var (eq, defect) in new[] { ("smt-01", ""), ("assy-02", "2"), ("", "") })
         {
-            page.Find("#equipment").Change(eq);
-            page.Find("#track-in").Click();
+            Do(page, "#equipment", x => x.Change(eq));
+            Do(page, "#track-in", x => x.Click());
             Wait(page, "#message", "투입:");
             Assert.Equal("", page.Find("#equipment").GetAttribute("value") ?? "");   // 다음 공정에 남지 않음
-            if (defect != "") page.Find("#defect").Change(defect);
-            page.Find("#track-out").Click();
+            if (defect != "") Do(page, "#defect-MISSING", x => x.Change(defect));
+            Do(page, "#track-out", x => x.Click());
             Wait(page, "#message", "완료:");
         }
 
@@ -216,6 +224,8 @@ public sealed class WebTests : BunitContext
         var info = await _api.ScanAsync(lot.LotId);
         Assert.Equal(["SMT-01", "ASSY-02", null], info.Lot.Histories.Select(x => x.EquipmentCode));
         Assert.Equal((48, 2), (await _api.GetOrdersAsync()).Select(x => (x.GoodQty, x.DefectQty)).Single());
+        Assert.Equal(("MISSING", 20, 2), info.Lot.Defects.Select(x => (x.DefectCode, x.OpSeq, x.Qty)).Single());
+        Assert.Contains("(MISSING 2)", page.Find("table.history").TextContent);
     }
 
     [Fact]
@@ -224,12 +234,12 @@ public sealed class WebTests : BunitContext
         var order = await StartedOrderAsync();
         var lot = await _api.CreateLotAsync(order.OrderNo, "A", 5);
         var page = Render<PopPage>();
-        page.Find("#barcode").Change(lot.LotId);
-        page.Find("form").Submit();
+        Do(page, "#barcode", x => x.Change(lot.LotId));
+        Do(page, "form", x => x.Submit());
         Wait(page, "#lot", lot.LotId);
 
-        page.Find("#barcode").Change("NO-LOT");
-        page.Find("form").Submit();
+        Do(page, "#barcode", x => x.Change("NO-LOT"));
+        Do(page, "form", x => x.Submit());
         Wait(page, "#message", "등록되지 않은 Lot");
         Assert.Equal("-", Text(page, "#lot"));
         Assert.True(page.Find("#track-in").HasAttribute("disabled"));
@@ -241,13 +251,13 @@ public sealed class WebTests : BunitContext
         var order = await StartedOrderAsync();
         var lot = await _api.CreateLotAsync(order.OrderNo, "A", 5);
         var page = Render<PopPage>();
-        page.Find("#barcode").Change(lot.LotId);
-        page.Find("form").Submit();
+        Do(page, "#barcode", x => x.Change(lot.LotId));
+        Do(page, "form", x => x.Submit());
         Wait(page, "#lot", lot.LotId);
         await _api.TrackInAsync(lot.LotId, "EQ-9");
 
-        page.Find("#equipment").Change("SMT-01");
-        page.Find("#track-in").Click();
+        Do(page, "#equipment", x => x.Change("SMT-01"));
+        Do(page, "#track-in", x => x.Click());
         Wait(page, "#message", "이미 투입된 Lot");
         Wait(page, "#status", "5 / 진행");
         Assert.Equal("SMT-01", page.Find("#equipment").GetAttribute("value"));
@@ -270,14 +280,14 @@ public sealed class WebTests : BunitContext
             Wait(page, "#message", "서버에 연결할 수 없습니다");
 
         var pop = Render<PopPage>();
-        pop.Find("#barcode").Change("L1");
-        pop.Find("form").Submit();
+        Do(pop, "#barcode", x => x.Change("L1"));
+        Do(pop, "form", x => x.Submit());
         Wait(pop, "#message", "서버에 연결할 수 없습니다");
 
         var dashboard = Render<DashboardPage>();
         Wait(dashboard, "#message", "서버에 연결할 수 없습니다");
         _network.Broken = false;
-        dashboard.Find("#refresh").Click();
+        Do(dashboard, "#refresh", x => x.Click());
         dashboard.WaitForElement("#oee");
         Assert.Equal("", Text(dashboard, "#message"));
     }
@@ -293,7 +303,7 @@ public sealed class WebTests : BunitContext
         var lot = await _api.CreateLotAsync(order.OrderNo, "A", 30);
         await _api.TrackInAsync(lot.LotId, "SMT-01");
         _clock.Advance(TimeSpan.FromMinutes(10));
-        await _api.TrackOutAsync(lot.LotId, 3);
+        await _api.TrackOutAsync(lot.LotId, new DefectCount("SOLDER", 3));
         _clock.Advance(TimeSpan.FromSeconds(10));
         page.WaitForAssertion(() => Assert.Contains("90.0%", page.Markup), TimeSpan.FromSeconds(5));
 
@@ -370,8 +380,8 @@ public sealed class WebTests : BunitContext
         Assert.Contains(rows, x => x.Contains("서버 관리 명령") && x.Contains("사용자 추가"));   // 생성자의 계정 추가
         Assert.Contains("공정 투입", rows[0]);   // 최근 것부터
 
-        page.Find("#user-filter").Change("nobody");
-        page.Find("form").Submit();
+        Do(page, "#user-filter", x => x.Change("nobody"));
+        Do(page, "form", x => x.Submit());
         Wait(page, "#message", "기록이 없습니다");
         Assert.Empty(page.FindAll("#audit tbody tr"));
 
@@ -389,15 +399,15 @@ public sealed class WebTests : BunitContext
         var lot = await _api.CreateLotAsync(order.OrderNo, "A", 20);
 
         var pop = Render<PopPage>();
-        pop.Find("#barcode").Change(lot.LotId);
-        pop.Find("form").Submit();
+        Do(pop, "#barcode", x => x.Change(lot.LotId));
+        Do(pop, "form", x => x.Submit());
         Wait(pop, "#needs", "RM-PCB 40개");
 
-        pop.Find("#track-in").Click();
+        Do(pop, "#track-in", x => x.Click());
         Wait(pop, "#message", "원자재가 부족");
 
-        pop.Find("#materials").Change($" {pcb.MaterialLotId} ");
-        pop.Find("#track-in").Click();
+        Do(pop, "#materials", x => x.Change($" {pcb.MaterialLotId} "));
+        Do(pop, "#track-in", x => x.Click());
         Wait(pop, "#message", "투입");
         pop.WaitForAssertion(() => Assert.Contains(pcb.MaterialLotId, pop.Find("table.materials").TextContent));
         Assert.Empty(pop.FindAll("#needs"));
@@ -405,8 +415,8 @@ public sealed class WebTests : BunitContext
         var page = Render<MaterialsPage>();
         page.WaitForElement("#materials tbody tr");
         Assert.Contains("60", page.Find("#materials tbody tr").TextContent);   // 잔량 100 - 40
-        page.Find("#trace-id").Change(pcb.MaterialLotId);
-        page.Find("form").Submit();
+        Do(page, "#trace-id", x => x.Change(pcb.MaterialLotId));
+        Do(page, "form", x => x.Submit());
         Wait(page, "#message", "제품 Lot 1건");
         Assert.Contains(lot.LotId, page.Find("#usages tbody tr").TextContent);
     }
@@ -416,23 +426,94 @@ public sealed class WebTests : BunitContext
     {
         var page = Render<MaterialsPage>();
         page.WaitForElement("#recv-item option[value='RM-PCB']");
-        page.Find("#recv-item").Change("RM-PCB");
-        page.Find("#recv-qty").Change("500");
-        page.Find("#receive").Click();
+        Do(page, "#recv-item", x => x.Change("RM-PCB"));
+        Do(page, "#recv-qty", x => x.Change("500"));
+        Do(page, "#receive", x => x.Click());
         Wait(page, "#message", "입고했습니다");
         Assert.Contains("500", page.Find("#materials tbody tr").TextContent);
 
         await page.Find("#bom-parent").ChangeAsync(new ChangeEventArgs { Value = "FG-100" });
-        page.Find("#bom-op").Change("10");
-        page.Find("#bom-child").Change("RM-PCB");
-        page.Find("#bom-qty").Change("3");
-        page.Find("#add-bom").Click();
+        Do(page, "#bom-op", x => x.Change("10"));
+        Do(page, "#bom-child", x => x.Change("RM-PCB"));
+        Do(page, "#bom-qty", x => x.Change("3"));
+        Do(page, "#add-bom", x => x.Click());
         Wait(page, "#message", "BOM 을 추가했습니다");
         Assert.Contains("RM-PCB", page.Find("#bom tbody tr").TextContent);
         Assert.Equal(3, Assert.Single(await _api.GetBomAsync("FG-100")).QtyPer);
 
         _session.SignIn(_api.Session.Token!, "이작업", UserRole.Operator);
         Assert.Empty(Render<MaterialsPage>().FindAll("#receive"));
+    }
+
+    // ------------------------------------------------------------ 품질 검사와 불량 코드 (EP13)
+
+    [Fact]
+    public async Task POP는_사용_중인_불량_코드만_입력칸으로_보이고_합계를_보여_준다()
+    {
+        await _api.SetDefectCodeActiveAsync("SCRATCH", false);
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 50);
+        await _api.TrackInAsync(lot.LotId, null);
+        await _api.TrackOutAsync(lot.LotId);
+        await _api.TrackInAsync(lot.LotId, null);
+        await _api.TrackOutAsync(lot.LotId);
+        await _api.TrackInAsync(lot.LotId, null);   // 검사 공정 진행 중
+
+        var page = Render<PopPage>();
+        Do(page, "#barcode", x => x.Change(lot.LotId));
+        Do(page, "form", x => x.Submit());
+        Wait(page, ".defects", "검사 불량");
+        page.WaitForElement("#defect-SOLDER");
+        Assert.Equal(["defect-ETC", "defect-FUNC", "defect-MISSING", "defect-SOLDER"],
+            page.FindAll(".defects input").Select(x => x.Id));
+        Do(page, "#defect-FUNC", x => x.Change("3"));
+        Do(page, "#defect-SOLDER", x => x.Change("1"));
+        Do(page, "#defect-FUNC", x => x.Change("60"));
+        Wait(page, "#defect-total", "합계 61 · Lot 수량 50 초과");   // 음수 양품을 보여 주지 않는다
+        Assert.Contains("over", page.Find("#defect-total").ClassName);
+        Do(page, "#defect-FUNC", x => x.Change("3"));
+        Wait(page, "#defect-total", "합계 4 · 양품 46");
+
+        Do(page, "#track-out", x => x.Click());
+        Wait(page, "#message", "완료:");
+        Assert.Equal("46 / 종료", Text(page, "#status"));
+        Assert.Empty(page.FindAll(".defects"));
+        Assert.Contains("(FUNC 3, SOLDER 1)", page.Find("table.history").TextContent);
+    }
+
+    [Fact]
+    public async Task 품질_분석은_파레토와_공정별_불량률을_보여_주고_관리자만_코드를_바꾼다()
+    {
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 50);
+        await _api.TrackInAsync(lot.LotId, null);
+        await _api.TrackOutAsync(lot.LotId, new("SOLDER", 4), new("MISSING", 1));
+
+        var page = Render<QualityPage>();
+        Wait(page, "#defect-sum", "5");
+        Assert.Equal("납땜 불량", Text(page, "#top"));
+        Assert.Equal(2, page.FindAll("svg.pareto rect.bar").Count);
+        Assert.Contains("10.0%", page.Find("#steps tbody tr").TextContent);   // 50개 중 5개
+
+        Do(page, "#code", x => x.Change("bend"));
+        Do(page, "#name", x => x.Change("휨"));
+        Do(page, "#add-code", x => x.Click());
+        Wait(page, "#message", "불량 코드를 등록했습니다: BEND 휨");
+        Do(page, "#toggle-BEND", x => x.Click());
+        Wait(page, "#message", "BEND 사용 중지");
+        Assert.False((await _api.GetDefectCodesAsync()).Single(x => x.Code == "BEND").IsActive);
+
+        Do(page, "#from", x => x.Change("2026-11-01"));
+        Do(page, "#to", x => x.Change("2026-11-29"));
+        Do(page, "form", x => x.Submit());
+        Wait(page, "#message", "불량 0개");
+        Assert.Contains("불량이 없습니다", page.Markup);
+
+        _session.SignIn(_api.Session.Token!, "이작업", UserRole.Operator);
+        var worker = Render<QualityPage>();
+        Wait(worker, "#defect-sum", "5");
+        Assert.Empty(worker.FindAll("#add-code"));
+        Assert.Empty(worker.FindAll("#codes button"));
     }
 
     [Fact]

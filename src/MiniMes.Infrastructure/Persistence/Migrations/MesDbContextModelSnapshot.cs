@@ -346,6 +346,97 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
                     b.ToTable("TB_MATERIAL_LOT", (string)null);
                 });
 
+            modelBuilder.Entity("MiniMes.Core.Quality.DefectCode", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DEFECT_CD");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("USE_YN");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DEFECT_NM");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("TB_DEFECT_CODE", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "SOLDER",
+                            IsActive = true,
+                            Name = "납땜 불량"
+                        },
+                        new
+                        {
+                            Code = "MISSING",
+                            IsActive = true,
+                            Name = "부품 누락"
+                        },
+                        new
+                        {
+                            Code = "SCRATCH",
+                            IsActive = true,
+                            Name = "외관 긁힘"
+                        },
+                        new
+                        {
+                            Code = "FUNC",
+                            IsActive = true,
+                            Name = "기능 불량"
+                        },
+                        new
+                        {
+                            Code = "ETC",
+                            IsActive = true,
+                            Name = "기타"
+                        });
+                });
+
+            modelBuilder.Entity("MiniMes.Core.Quality.LotDefect", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("LOT_DEFECT_ID");
+
+                    b.Property<string>("DefectCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DEFECT_CD");
+
+                    b.Property<string>("LotId")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("LOT_ID");
+
+                    b.Property<int>("OpSeq")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("OP_SEQ");
+
+                    b.Property<int>("Qty")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("QTY");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DefectCode");
+
+                    b.HasIndex("LotId", "OpSeq", "DefectCode")
+                        .IsUnique();
+
+                    b.ToTable("TB_LOT_DEFECT", (string)null);
+                });
+
             modelBuilder.Entity("MiniMes.Core.Routes.RouteStep", b =>
                 {
                     b.Property<string>("RouteCode")
@@ -584,6 +675,21 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MiniMes.Core.Quality.LotDefect", b =>
+                {
+                    b.HasOne("MiniMes.Core.Quality.DefectCode", null)
+                        .WithMany()
+                        .HasForeignKey("DefectCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MiniMes.Core.Lots.Lot", null)
+                        .WithMany("Defects")
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MiniMes.Core.WorkOrders.WorkOrder", b =>
                 {
                     b.HasOne("MiniMes.Core.Items.Item", null)
@@ -595,6 +701,8 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MiniMes.Core.Lots.Lot", b =>
                 {
+                    b.Navigation("Defects");
+
                     b.Navigation("Histories");
 
                     b.Navigation("Materials");

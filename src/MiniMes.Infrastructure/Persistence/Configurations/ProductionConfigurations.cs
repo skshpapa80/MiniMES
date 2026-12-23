@@ -52,6 +52,8 @@ internal class LotConfiguration : IEntityTypeConfiguration<Lot>
         b.Navigation(x => x.Histories).UsePropertyAccessMode(PropertyAccessMode.Field);
         b.HasMany(x => x.Materials).WithOne().HasForeignKey(m => m.LotId).OnDelete(DeleteBehavior.Restrict);
         b.Navigation(x => x.Materials).UsePropertyAccessMode(PropertyAccessMode.Field);
+        b.HasMany(x => x.Defects).WithOne().HasForeignKey(d => d.LotId).OnDelete(DeleteBehavior.Restrict);
+        b.Navigation(x => x.Defects).UsePropertyAccessMode(PropertyAccessMode.Field);
 
         b.Property(x => x.Status).IsConcurrencyToken();
         b.Property(x => x.CurrentOpSeq).IsConcurrencyToken();

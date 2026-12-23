@@ -26,7 +26,7 @@
         </div>
         <p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
         <h2>공정 이력</h2>
-        <HistoryTable Items="Selected?.Histories" />
+        <HistoryTable Items="Selected?.Histories" Defects="Selected?.Defects" />
         <h2>투입 원자재</h2>
         <MaterialTable Items="Selected?.Materials" />
     </section>
