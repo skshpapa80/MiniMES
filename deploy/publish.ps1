@@ -6,7 +6,7 @@ $src = Join-Path $PSScriptRoot '..\src'
 
 if (Test-Path $Out) { throw "이미 있는 폴더입니다. 옮기거나 다른 이름을 지정하세요: $Out" }
 
-foreach ($name in 'Api', 'Web', 'Wpf') {
+foreach ($name in 'Api', 'Web', 'Wpf', 'Simulator') {
     dotnet publish (Join-Path $src "MiniMes.$name") -c Release -o (Join-Path $Out $name) -nologo -v q
     if ($LASTEXITCODE -ne 0) { throw "배포 실패: $name" }
 }

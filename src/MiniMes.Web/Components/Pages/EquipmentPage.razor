@@ -1,0 +1,62 @@
+@page "/equipment"
+@attribute [Authorize]
+@inherits LivePage
+<PageTitle>설비 - Mini-MES</PageTitle>
+
+<h1>설비</h1>
+<div class="actions">
+    <LiveBadge IsLive="Live.IsLive" />
+    <span class="muted right">설비 등록은 서버 PC 의 관리 명령으로 합니다.</span>
+</div>
+<p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
+
+<div class="scroll">
+<table id="equipments">
+    <thead><tr><th>설비</th><th>이름</th><th>연결</th><th>상태</th></tr></thead>
+    <tbody>
+    @foreach (var e in _data?.Equipments ?? [])
+    {
+        <tr @key="e.Code" id="eq-@e.Code">
+            <td>@e.Code</td>
+            <td>@e.Name</td>
+            <td><span class="live @(e.Online ? "on" : "")">@(e.Online ? "● 연결됨" : "○ 신호 없음")</span></td>
+            <td class="@(e.Fault == null ? "" : "bad")">@(e.Fault == null ? "정상" : $"고장: {e.Fault} ({e.FaultSince:HH:mm} 부터)")</td>
+        </tr>
+    }
+    </tbody>
+</table>
+</div>
+
+<h2>받은 신호 <small class="muted">최근 @EquipmentService.MaxEvents 건</small></h2>
+<div class="scroll">
+<table id="events">
+    <thead><tr><th>설비 시각</th><th>받은 시각</th><th>설비</th><th>신호</th><th>Lot</th><th>결과</th></tr></thead>
+    <tbody>
+    @foreach (var e in _data?.Events ?? [])
+    {
+        <tr @key="(e.EquipmentCode, e.MessageId)">
+            <td>@e.At.ToString("HH:mm:ss")</td>
+            <td>@e.ReceivedAt.ToString("HH:mm:ss")</td>
+            <td>@e.EquipmentCode</td>
+            <td>@e.Type.Text() @e.Detail</td>
+            <td>@e.LotId</td>
+            <td class="@(e.Error == null ? "" : "bad")">@(e.Error == null ? "처리" : "거절: " + e.Error)</td>
+        </tr>
+    }
+    </tbody>
+</table>
+</div>
+
+@code {
+    private EquipmentOverview? _data;
+    private int _request;
+
+    protected override async Task LoadAsync()
+    {
+        var request = ++_request;
+        var data = await Api.GetEquipmentAsync();
+        if (request != _request) return;   // 더 늦게 시작한 조회가 있으면 버린다
+        _data = data;
+        Show(data.Equipments.Count == 0 ? "등록된 설비가 없습니다." : "");
+    }
+}

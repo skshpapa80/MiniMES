@@ -1,4 +1,5 @@
 using MiniMes.Core.Calendar;
+using MiniMes.Core.Equipments;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Services;
 
@@ -41,6 +42,21 @@ public class BoardTests
         var s = Status(At(14, 30), "E", Run("E", At(9), At(10)), Run("E", At(11), null, "L2"));
         Assert.Equal((EquipmentState.Running, "L2", 50, At(11)), (s.State, s.LotId, s.Qty, s.Since));
         Assert.Equal("센서 모듈", s.Detail);
+    }
+
+    [Fact]
+    public void 고장은_가동보다_먼저_보여_주고_등록한_설비는_쓴_적이_없어도_나온다()
+    {
+        var machine = new Equipment { Code = "E", Name = "설비" };
+        machine.ReportFault("노즐 막힘", At(11, 5));
+        var unused = new Equipment { Code = "A", Name = "새 설비" };
+        var all = BoardService.StatusOf([Run("E", At(11), null)], new WorkCalendar([], [], [], []), Names, At(11, 30), [machine, unused]);
+        Assert.Equal(["E", "A"], all.Select(x => x.Code));
+        Assert.Equal((EquipmentState.Down, "노즐 막힘", "L1", At(11, 5)), (all[0].State, all[0].Detail, all[0].LotId, all[0].Since));
+
+        machine.ClearFault();
+        Assert.Equal(EquipmentState.Running,
+            BoardService.StatusOf([Run("E", At(11), null)], new WorkCalendar([], [], [], []), Names, At(11, 30), [machine])[0].State);
     }
 
     [Fact]

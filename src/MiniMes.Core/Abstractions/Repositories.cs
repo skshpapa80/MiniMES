@@ -1,5 +1,6 @@
 using MiniMes.Core.Audit;
 using MiniMes.Core.Calendar;
+using MiniMes.Core.Equipments;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
@@ -84,6 +85,22 @@ public interface ICalendarRepository
     void Remove(WorkBreak item);
     void Remove(SpecialDay day);
     void Remove(PlannedStop stop);
+}
+
+public interface IEquipmentRepository
+{
+    Task<Equipment?> FindAsync(string code, CancellationToken ct = default);
+    Task<IReadOnlyList<Equipment>> ListAsync(CancellationToken ct = default);
+    Task<EquipmentEvent?> FindEventAsync(string code, Guid messageId, CancellationToken ct = default);
+    Task<IReadOnlyList<EquipmentEvent>> ListEventsAsync(int max, CancellationToken ct = default);
+    Task AddAsync(Equipment equipment, CancellationToken ct = default);
+    Task AddAsync(EquipmentEvent item, CancellationToken ct = default);
+}
+
+/// <summary>지금 연결되어 있는 설비</summary>
+public interface IEquipmentConnections
+{
+    bool IsOnline(string code);
 }
 
 public interface IUserRepository

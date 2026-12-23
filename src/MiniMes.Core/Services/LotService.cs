@@ -21,6 +21,20 @@ public class LotService(
 {
     private DateTime Now => clock.GetLocalNow().DateTime;
 
+    /// <summary>
+    /// 공정 시각. 사람이 찍으면 지금, 설비가 보냈으면 설비에서 일어난 시각(at)이다.
+    /// 앞 기록보다 빠르거나 미래일 수 없다. 설비 시계의 1분 이내 오차는 맞춰 준다.
+    /// </summary>
+    private DateTime TimeOf(Lot lot, DateTime? at)
+    {
+        if (at is not { } time) return Now;
+        var last = lot.Histories.Count == 0 ? DateTime.MinValue : lot.Histories.Max(x => x.TrackOutDt ?? x.TrackInDt);
+        if (time < last && last - time > TimeSpan.FromMinutes(1))
+            throw new DomainException($"앞 공정 기록({last:HH:mm:ss})보다 빠른 시각입니다: {time:HH:mm:ss}");
+        time = time < last ? last : time;
+        return time > Now ? Now : time;
+    }
+
     public Task<IReadOnlyList<Lot>> GetLotsAsync() => lots.ListAsync();
 
     public Task<IReadOnlyList<WorkOrder>> GetOpenOrdersAsync() => orders.ListByStateAsync(WorkOrderState.InProgress);
@@ -60,7 +74,7 @@ public class LotService(
         return await GetInfoAsync(lot);
     }
 
-    public async Task<LotInfo> TrackInAsync(string lotId, string? equipment, IReadOnlyList<string>? materialLotIds = null)
+    public async Task<LotInfo> TrackInAsync(string lotId, string? equipment, IReadOnlyList<string>? materialLotIds = null, DateTime? at = null)
     {
         var info = await ScanAsync(lotId);
         var lot = info.Lot;
@@ -81,7 +95,7 @@ public class LotService(
         }
         var uses = MaterialAllocator.Allocate(bom, lot.Qty, scanned);
 
-        lot.TrackIn(step.OpSeq, step.OpCode, eqp, audit.UserId, Now, uses);
+        lot.TrackIn(step.OpSeq, step.OpCode, eqp, audit.UserId, TimeOf(lot, at), uses);
         var used = uses.Count == 0 ? "" : ", 원자재 " + string.Join(" ", uses.Select(x => $"{x.Lot.MaterialLotId}×{x.Qty}"));
         await audit.WriteAsync(AuditAction.TrackIn, lot.LotId, $"{step.OpSeq} {step.OpCode}, 설비 {eqp ?? "-"}{used}");
         await unitOfWork.SaveChangesAsync();   // 이력, 투입 원자재, 원자재 잔량, 기록을 한 번에 저장
@@ -89,7 +103,7 @@ public class LotService(
     }
 
     /// <summary>공정 완료 — 불량은 반드시 불량 코드별로 입력한다. 불량이 없으면 빈 목록.</summary>
-    public async Task<LotInfo> TrackOutAsync(string lotId, IReadOnlyList<DefectCount> defects)
+    public async Task<LotInfo> TrackOutAsync(string lotId, IReadOnlyList<DefectCount> defects, DateTime? at = null)
     {
         var info = await ScanAsync(lotId);
         var lot = info.Lot;
@@ -104,7 +118,7 @@ public class LotService(
         }
 
         var isLast = info.Next == null;
-        lot.TrackOut(counts, audit.UserId, Now, isLast);
+        lot.TrackOut(counts, audit.UserId, TimeOf(lot, at), isLast);
         var good = lot.Qty;
         var defect = counts.Sum(x => x.Qty);
         var detail = counts.Count == 0 ? "" : " (" + string.Join(" ", counts.Select(x => $"{x.Code}×{x.Qty}")) + ")";

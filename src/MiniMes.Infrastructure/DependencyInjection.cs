@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<IMaterialLotRepository, EfMaterialLotRepository>();
         services.AddScoped<IDefectCodeRepository, EfDefectCodeRepository>();
         services.AddScoped<ICalendarRepository, EfCalendarRepository>();
+        services.AddScoped<IEquipmentRepository, EfEquipmentRepository>();
         services.AddScoped<EfUnitOfWork>();
         services.AddScoped<IUnitOfWork, DuplicateAwareUnitOfWork>();
         return services;

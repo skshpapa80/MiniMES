@@ -14,14 +14,18 @@ public static class Cli
         MiniMes.Api user add <아이디> <이름> <Manager|Operator>
         MiniMes.Api user password <아이디>
         MiniMes.Api user disable <아이디>
+        MiniMes.Api equipment add <설비 코드> <이름>
+        MiniMes.Api equipment key <설비 코드>
+        MiniMes.Api equipment disable <설비 코드>
         MiniMes.Api backup <파일>
         """;
 
-    public static bool IsCommand(string[] args) => args is ["user" or "backup", ..];
+    public static bool IsCommand(string[] args) => args is ["user" or "equipment" or "backup", ..];
 
     public static async Task<int> RunAsync(IServiceProvider services, string[] args)
     {
         await using var scope = services.CreateAsyncScope();
+        var equipments = scope.ServiceProvider.GetRequiredService<EquipmentService>();
         var users = scope.ServiceProvider.GetRequiredService<UserService>();
         try
         {
@@ -36,6 +40,15 @@ public static class Cli
                     break;
                 case ["user", "disable", var id]:
                     await users.DisableAsync(id);
+                    break;
+                case ["equipment", "add", var code, var name]:
+                    await equipments.AddAsync(code, name, ReadNewPassword("설비 키"));
+                    break;
+                case ["equipment", "key", var code]:
+                    await equipments.ChangeKeyAsync(code, ReadNewPassword("설비 키"));
+                    break;
+                case ["equipment", "disable", var code]:
+                    await equipments.DisableAsync(code);
                     break;
                 case ["backup", var file]:
                     var path = Path.GetFullPath(file);
@@ -59,10 +72,10 @@ public static class Cli
     }
 
     // 비밀번호는 명령줄에 남지 않도록 따로 입력받는다.
-    private static string ReadNewPassword()
+    private static string ReadNewPassword(string name = "비밀번호")
     {
-        var first = ReadPassword("비밀번호: ");
-        if (first != ReadPassword("한 번 더: ")) throw new DomainException("두 비밀번호가 다릅니다.");
+        var first = ReadPassword(name + ": ");
+        if (first != ReadPassword("한 번 더: ")) throw new DomainException($"두 번 입력한 {name}가 다릅니다.");
         return first;
     }
 

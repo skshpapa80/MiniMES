@@ -109,6 +109,7 @@ public static class Endpoints
     {
         app.MapGet("/api/dashboard", (DateOnly date, DashboardService s) => s.GetAsync(date.ToDateTime(TimeOnly.MinValue)));
         app.MapGet("/api/board", (BoardService s) => s.GetAsync());
+        app.MapGet("/api/equipment", (EquipmentService s) => s.GetAsync());
     }
 
     // 조회만 있다. 기록을 고치거나 지우는 주소는 만들지 않는다.

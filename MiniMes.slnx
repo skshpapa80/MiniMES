@@ -5,6 +5,7 @@
     <Project Path="src/MiniMes.Contracts/MiniMes.Contracts.csproj" />
     <Project Path="src/MiniMes.Core/MiniMes.Core.csproj" />
     <Project Path="src/MiniMes.Infrastructure/MiniMes.Infrastructure.csproj" />
+    <Project Path="src/MiniMes.Simulator/MiniMes.Simulator.csproj" />
     <Project Path="src/MiniMes.Web/MiniMes.Web.csproj" />
     <Project Path="src/MiniMes.Wpf/MiniMes.Wpf.csproj" />
   </Folder>

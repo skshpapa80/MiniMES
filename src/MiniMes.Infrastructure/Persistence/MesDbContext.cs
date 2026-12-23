@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MiniMes.Core.Audit;
 using MiniMes.Core.Calendar;
+using MiniMes.Core.Equipments;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
@@ -26,6 +27,8 @@ public class MesDbContext(DbContextOptions<MesDbContext> options) : DbContext(op
     public DbSet<WorkBreak> WorkBreaks => Set<WorkBreak>();
     public DbSet<SpecialDay> SpecialDays => Set<SpecialDay>();
     public DbSet<PlannedStop> PlannedStops => Set<PlannedStop>();
+    public DbSet<Equipment> Equipments => Set<Equipment>();
+    public DbSet<EquipmentEvent> EquipmentEvents => Set<EquipmentEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

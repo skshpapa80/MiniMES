@@ -225,6 +225,96 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MiniMes.Core.Equipments.Equipment", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("EQP_CD");
+
+                    b.Property<string>("Fault")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("FAULT");
+
+                    b.Property<DateTime?>("FaultSince")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("FAULT_DT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("IS_ACTIVE");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("KEY_HASH");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("EQP_NM");
+
+                    b.Property<string>("Stamp")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("STAMP");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("TB_EQUIPMENT", (string)null);
+                });
+
+            modelBuilder.Entity("MiniMes.Core.Equipments.EquipmentEvent", b =>
+                {
+                    b.Property<string>("EquipmentCode")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("EQP_CD");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("MESSAGE_ID");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("EVENT_DT");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DETAIL");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ERROR");
+
+                    b.Property<string>("LotId")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("LOT_ID");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("RECEIVED_DT");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("EVENT_TYPE");
+
+                    b.HasKey("EquipmentCode", "MessageId");
+
+                    b.HasIndex("ReceivedAt");
+
+                    b.ToTable("TB_EQUIPMENT_EVENT", (string)null);
+                });
+
             modelBuilder.Entity("MiniMes.Core.Items.Item", b =>
                 {
                     b.Property<string>("ItemCode")

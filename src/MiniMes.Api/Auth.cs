@@ -73,10 +73,10 @@ public static class Auth
         return options.Get(scheme).BearerTokenProtector.Protect(ticket);   // 서버 키로 암호화
     }
 
-    /// <summary>토큰에 담긴 아이디. 위의 검사를 통과한 요청에만 값이 있다.</summary>
-    private sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
+    /// <summary>설비의 신호면 설비, 아니면 토큰에 담긴 아이디. 위의 검사를 통과한 요청에만 값이 있다.</summary>
+    private sealed class HttpCurrentUser(IHttpContextAccessor accessor, EquipmentIdentity equipment) : ICurrentUser
     {
-        public string? UserId => accessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        public string? UserId => equipment.UserId ?? accessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
     }
 
     /// <summary>ASP.NET Core 의 비밀번호 해시(PBKDF2)를 사용한다.</summary>

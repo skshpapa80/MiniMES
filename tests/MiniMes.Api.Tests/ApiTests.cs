@@ -226,7 +226,7 @@ public sealed class ApiTests : IDisposable
 
     private static readonly string[] GetUrls =
         ["/api/items", "/api/items/producible", "/api/routes", "/api/routes/steps?routeCode=R", "/api/orders", "/api/orders/open",
-         "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30", "/api/board",
+         "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30", "/api/board", "/api/equipment",
          "/api/items/FG-100/bom", "/api/materials", "/api/materials/A/trace",
          "/api/defect-codes", "/api/quality?from=2026-11-30&to=2026-11-30",
          "/api/calendar?from=2026-11-01&to=2026-11-30"];

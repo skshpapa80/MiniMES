@@ -26,6 +26,7 @@ builder.Services.AddScoped<CalendarService>();
 builder.Services.AddSingleton<ScopedRunner>();
 builder.Services.AddMesAuth();
 builder.Services.AddLiveBoard();
+builder.Services.AddEquipment();
 
 builder.Services.ConfigureHttpJsonOptions(o => MesJson.Configure(o.SerializerOptions));
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);   // 형식 오류도 같은 방식으로 안내
@@ -52,6 +53,7 @@ app.MapMaterials();
 app.MapQuality();
 app.MapCalendar();
 app.MapLiveBoard();
+app.MapEquipment();
 app.Run();
 return 0;
 

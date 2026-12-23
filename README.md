@@ -36,6 +36,7 @@
 - **POP** — 바코드 스캔으로 투입·완료
 - **대시보드** — 작업지시 현황과 OEE(가동률 × 성능 × 품질)
 - **실시간 현황판** — 저장되는 순간 SignalR 로 알려 현장 TV 화면(`/board`), 웹·WPF 대시보드가 스스로 갱신. 끊어지면 표시하고 자동 재연결
+- **설비 연결** — 설비가 MQTT(웹과 같은 포트의 `/mqtt`)로 투입·완료·고장을 직접 전송. 설비별 키, 저장 후 수신 확인, 중복 제거, 거절 기록, 연결 상태 (OPC UA 는 구현하지 않음)
 - **근무 달력** — 요일별 근무 시간, 휴식, 휴일·특근, 설비별 계획 정지. OEE 는 이 계획 시간 안에서만 계산 (자정을 넘기는 근무조는 지원하지 않음)
 - **로그인과 권한** — 관리자/작업자, 5회 실패 시 5분 잠금, 계정 차단 즉시 반영
 - **작업자 기록 · 감사 로그** — Lot 이력에 투입자·완료자, 등록·상태 변경·로그인·계정 관리 기록 (관리자 전용 변경 기록 화면)
@@ -56,17 +57,18 @@ MiniMes.slnx
 │  ├─ MiniMes.Core                 도메인 엔티티 · 비즈니스 규칙 · 리포지토리 인터페이스 (외부 의존성 없음)
 │  ├─ MiniMes.Infrastructure       DbContext · 매핑 · 마이그레이션 · 시드 · 리포지토리 구현 (SQLite)
 │  ├─ MiniMes.Contracts            서버와 화면이 주고받는 DTO, JSON 규칙
-│  ├─ MiniMes.Api                  ASP.NET Core Web API 서버 + 관리 명령(사용자, 백업)
+│  ├─ MiniMes.Api                  ASP.NET Core Web API 서버 + MQTT 수신 + 관리 명령(사용자, 설비, 백업)
 │  ├─ MiniMes.ApiClient            API 호출 코드 (WPF, Blazor 공용)
-│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 원자재, 품질 분석, 대시보드, 현황판, 근무 달력, 변경 기록)
+│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 원자재, 품질 분석, 대시보드, 현황판, 설비, 근무 달력, 변경 기록)
 │  ├─ MiniMes.Wpf                  WPF 화면 (품목 관리, 공정 루트, 작업지시, Lot 관리, POP, 대시보드)
+│  ├─ MiniMes.Simulator            설비 시뮬레이터 (MQTT 로 신호를 보내는 콘솔 프로그램)
 │  └─ Shared                       Api 와 Web 이 함께 쓰는 코드 (HTTPS 강제)
 ├─ tests/
-│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태 단위 테스트 42개
+│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태 단위 테스트 43개
 │  ├─ MiniMes.Infrastructure.Tests SQLite 메모리 DB 테스트 8개
 │  ├─ MiniMes.Wpf.Tests            ViewModel 테스트 66개 (API 서버를 메모리에 띄워 HTTP 로 연결)
-│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질·근무 달력·실시간 알림 테스트 52개
-│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 32개 (bUnit)
+│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질·근무 달력·실시간 알림·설비 연결 테스트 66개
+│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 33개 (bUnit)
 └─ deploy/                         배포 스크립트와 안내
 ```
 
@@ -82,6 +84,7 @@ MiniMes.slnx
 | `Materials/Material.cs` | BOM, 원자재 Lot과 잔량, 투입 원자재, 필요량 나누기 `MaterialAllocator` | TB_BOM, TB_MATERIAL_LOT, TB_LOT_MATERIAL |
 | `Quality/Defect.cs` | 불량 코드, Lot 불량 기록, 불량 합계 규칙 `DefectRules` | TB_DEFECT_CODE, TB_LOT_DEFECT |
 | `Calendar/WorkCalendar.cs` | 근무 시간·휴식·휴일·계획 정지, 계획 구간 만들기 | TB_WORK_PATTERN, TB_WORK_BREAK, TB_SPECIAL_DAY, TB_PLANNED_STOP |
+| `Equipments/Equipment.cs` | 설비와 키, 설비가 보내는 메시지, 받은 신호 | TB_EQUIPMENT, TB_EQUIPMENT_EVENT |
 | `Abstractions/Repositories.cs` | 리포지토리 · UnitOfWork 인터페이스 | |
 
 ## 빌드와 테스트
@@ -127,8 +130,23 @@ DB 는 서버가 `%LocalAppData%\MiniMes\minimes.db` 에 자동으로 만듭니�
 dotnet run --project src/MiniMes.Api -- user add <아이디> <이름> <Manager|Operator>
 dotnet run --project src/MiniMes.Api -- user password <아이디>
 dotnet run --project src/MiniMes.Api -- user disable <아이디>
+dotnet run --project src/MiniMes.Api -- equipment add <설비 코드> <이름>
+dotnet run --project src/MiniMes.Api -- equipment key <설비 코드>
+dotnet run --project src/MiniMes.Api -- equipment disable <설비 코드>
 dotnet run --project src/MiniMes.Api -- backup <파일>
 ```
+
+## 설비 시뮬레이터
+
+진짜 설비가 없어도 설비 연결을 시험할 수 있습니다. 먼저 관리 명령으로 `SMT-01`, `ASSY-01`, `INSP-01` 을 등록합니다. (키는 16자 이상, 따로 입력)
+서버를 켠 뒤 시뮬레이터를 실행하고 등록한 키를 입력합니다.
+
+```bash
+dotnet run --project src/MiniMes.Simulator
+```
+
+`<Lot 번호> <수량>` 을 입력하면 Lot 이 세 공정을 지나갑니다. `fault <설비> <내용>` 은 고장, `clear <설비>` 는 고장 해제입니다.
+BOM 에 원자재가 등록된 공정은 원자재 Lot 이 필요하므로 시뮬레이터의 투입이 거절됩니다.
 
 ## 배포
 

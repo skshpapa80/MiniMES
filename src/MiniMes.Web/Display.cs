@@ -1,4 +1,5 @@
 using MiniMes.Core.Audit;
+using MiniMes.Core.Equipments;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Services;
 using MiniMes.Core.WorkOrders;
@@ -31,8 +32,18 @@ public static class Display
         _ => "",
     };
 
+    public static string Text(this EquipmentEventType type) => type switch
+    {
+        EquipmentEventType.Start => "투입",
+        EquipmentEventType.Finish => "완료",
+        EquipmentEventType.Fault => "고장",
+        EquipmentEventType.Clear => "고장 해제",
+        _ => "",
+    };
+
     public static string Text(this EquipmentState state) => state switch
     {
+        EquipmentState.Down => "고장",
         EquipmentState.Running => "가동",
         EquipmentState.Idle => "대기",
         EquipmentState.Stopped => "계획 정지",
@@ -47,6 +58,7 @@ public static class Display
     {
         null => "-",
         AuditTrail.Server => "서버 관리 명령",
+        _ when userId.StartsWith("eq:") => "설비 " + userId[3..],
         _ => userId,
     };
 
@@ -73,6 +85,9 @@ public static class Display
         AuditAction.DefectCodeRegistered => "불량 코드 등록",
         AuditAction.DefectCodeChanged => "불량 코드 변경",
         AuditAction.CalendarChanged => "근무 달력 변경",
+        AuditAction.EquipmentAdded => "설비 등록",
+        AuditAction.EquipmentKeyChanged => "설비 키 변경",
+        AuditAction.EquipmentDisabled => "설비 차단",
         _ => action.ToString(),
     };
 }

@@ -126,6 +126,8 @@ aside button.wide { width: 100%; margin-top: 8px; }
 aside button + h2 { margin-top: 28px; }
 .live { color: #b45309; font-weight: 700; }
 .live.on { color: #059669; }
+.scroll + h2 { margin-top: 24px; }
+td.bad { color: #b91c1c; font-weight: 700; }
 
 /* 현장 TV 현황판 — 멀리서 보이게 크고 어둡게 */
 .board { min-height: 100vh; padding: 20px 32px; background: #0f172a; color: #e2e8f0; }
@@ -152,6 +154,8 @@ aside button + h2 { margin-top: 28px; }
 .board .equipment span, .board .equipment small { grid-column: 1 / -1; min-height: 1.4em; font-size: clamp(14px, 1.35vw, 30px); color: #cbd5e1; }
 .board .equipment.running { border-color: #10b981; }
 .board .equipment.running strong { color: #34d399; }
+.board .equipment.down { border-color: #ef4444; background: #450a0a; }
+.board .equipment.down strong { color: #f87171; }
 .board .equipment.idle { border-color: #f59e0b; }
 .board .equipment.idle strong { color: #fbbf24; }
 .board .equipment.stopped { border-color: #38bdf8; }

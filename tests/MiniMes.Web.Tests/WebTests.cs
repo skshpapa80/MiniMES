@@ -13,6 +13,7 @@ using Microsoft.Extensions.Time.Testing;
 using MiniMes.ApiClient;
 using MiniMes.Contracts;
 using MiniMes.Core.Calendar;
+using MiniMes.Core.Equipments;
 using MiniMes.Core.Dashboard;
 using MiniMes.Core.Items;
 using MiniMes.Core.Services;
@@ -516,6 +517,29 @@ public sealed class WebTests : BunitContext
         Wait(page, "#live", "● 실시간");
         Wait(page, ".orders", order.OrderNo);
         Assert.DoesNotContain("stale", page.Find(".board").ClassName);
+    }
+
+    // ------------------------------------------------------------ 설비 (EP16)
+
+    [Fact]
+    public async Task 설비_신호가_화면과_이력에_나타난다()
+    {
+        var run = _factory.Services.GetRequiredService<MiniMes.Api.ScopedRunner>();
+        await run.RunAsync<EquipmentService, Equipment>(s => s.AddAsync("smt-01", "SMT 1호기", Guid.NewGuid().ToString()));
+        var page = Render<EquipmentPage>();
+        Wait(page, "#live", "● 실시간");
+        Wait(page, "#eq-SMT-01", "○ 신호 없음");
+        Wait(page, "#eq-SMT-01", "정상");
+
+        EquipmentMessage M(EquipmentEventType t, string? lot = null, string? detail = null) => new(Guid.NewGuid(), t, _clock.GetUtcNow(), lot, Detail: detail);
+        await run.RunAsync<EquipmentService, string?>(s => s.HandleAsync("SMT-01", M(EquipmentEventType.Fault, detail: "노즐 막힘")));
+        Wait(page, "#eq-SMT-01", "고장: 노즐 막힘");
+        await run.RunAsync<EquipmentService, string?>(s => s.RejectAsync("SMT-01", M(EquipmentEventType.Start, "L-X"), "등록되지 않은 Lot입니다"));
+        Wait(page, "#events", "거절: 등록되지 않은 Lot입니다");
+
+        var board = Render<BoardPage>();
+        Wait(board, "#eq-SMT-01", "고장");
+        Wait(board, "#eq-SMT-01", "신호 없음");
     }
 
     // ------------------------------------------------------------ 근무 달력 (EP14)

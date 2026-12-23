@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MiniMes.Api\MiniMes.Api.csproj" />
     <ProjectReference Include="..\..\src\MiniMes.ApiClient\MiniMes.ApiClient.csproj" />
+    <ProjectReference Include="..\..\src\MiniMes.Simulator\MiniMes.Simulator.csproj" />
   </ItemGroup>
 
 </Project>

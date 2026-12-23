@@ -16,4 +16,8 @@
     <ProjectReference Include="..\MiniMes.Contracts\MiniMes.Contracts.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="MQTTnet.AspNetCore" Version="5.2.0.1603" />
+  </ItemGroup>
+
 </Project>
