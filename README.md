@@ -27,6 +27,12 @@
 | #10 | 4단계 배포 | 로그인·권한·HTTPS·배포 (시즌 1 완결) | [YouTube](https://youtu.be/VU8ju7CpT8w) | [글](https://skshpapa80.github.io/2026/12/10/csharp-mes-10/) |
 | #11 | 시즌 2 | 작업자 기록과 감사 로그 | [YouTube](https://youtu.be/0CvRbD__Up8) | [글](https://skshpapa80.github.io/2026/12/20/csharp-mes-11/) |
 | #12 | 시즌 2 | BOM과 원자재 Lot 연결 | [YouTube](https://youtu.be/p2ozq6Tkiuc) | [글](https://skshpapa80.github.io/2026/12/21/csharp-mes-12/) |
+| #13 | 시즌 2 | 품질 검사와 불량 코드 | [YouTube](https://youtu.be/31mYruR8mIA) | [글](https://skshpapa80.github.io/2026/12/23/csharp-mes-13/) |
+| #14 | 시즌 2 | 근무 달력과 정확한 OEE | [YouTube](https://youtu.be/6tfrhmnwOCk) | [글](https://skshpapa80.github.io/2026/12/24/csharp-mes-14/) |
+| #15 | 시즌 2 | SignalR 실시간 현황판 | [YouTube](https://youtu.be/wLyhasZXUBg) | [글](https://skshpapa80.github.io/2026/12/25/csharp-mes-15/) |
+| #16 | 시즌 2 | MQTT 설비 연결 | [YouTube](https://youtu.be/kzNm5YsPRp4) | [글](https://skshpapa80.github.io/2026/12/26/csharp-mes-16/) |
+| #17 | 시즌 2 | SQL Server와 서비스 운영 | [YouTube](https://youtu.be/rAJ0Iw4NVQE) | [글](https://skshpapa80.github.io/2026/12/27/csharp-mes-17/) |
+| #18 | 시즌 2 | 일일 생산 보고서와 엑셀 출력 (시즌 2 완결) | [YouTube](https://youtu.be/_ATNIgY_6ow) | [글](https://skshpapa80.github.io/2026/12/29/csharp-mes-18/) |
 
 ## 주요 기능
 
