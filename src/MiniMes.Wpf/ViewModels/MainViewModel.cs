@@ -9,22 +9,25 @@ public class MainViewModel : ObservableObject
 {
     private readonly ApiSession _session;
     private readonly LoginViewModel _login;
+    private readonly Func<IReadOnlyList<PageViewModel>> _createPages;
+    private IReadOnlyList<PageViewModel> _pages = [];
     private PageViewModel _currentPage;
     private bool _isLoggedIn, _signingOut;
     private string _userText = "";
 
-    public MainViewModel(MesApiClient api, LoginViewModel login, ItemsViewModel items, RoutesViewModel routes,
-        WorkOrdersViewModel workOrders, LotsViewModel lots, PopViewModel pop, DashboardViewModel dashboard)
+    public MainViewModel(MesApiClient api, LoginViewModel login, Func<IReadOnlyList<PageViewModel>> createPages)
     {
         _session = api.Session;
         _login = login;
+        _createPages = createPages;
         _currentPage = login;
-        Pages = [items, routes, workOrders, lots, pop, dashboard];
         LogoutCommand = new AsyncCommand(LogoutAsync);
         _session.Changed += OnSessionChanged;
+        if (_session.IsLoggedIn) OnSessionChanged();
     }
 
-    public IReadOnlyList<PageViewModel> Pages { get; }
+    /// <summary>로그인할 때마다 새로 만든다. 앞사람이 치던 값과 메시지가 다음 사람에게 보이지 않는다.</summary>
+    public IReadOnlyList<PageViewModel> Pages { get => _pages; private set => Set(ref _pages, value); }
     public AsyncCommand LogoutCommand { get; }
     public bool IsLoggedIn { get => _isLoggedIn; private set => Set(ref _isLoggedIn, value); }
     public string UserText { get => _userText; private set => Set(ref _userText, value); }
@@ -39,7 +42,9 @@ public class MainViewModel : ObservableObject
     {
         IsLoggedIn = _session.IsLoggedIn;
         UserText = IsLoggedIn ? $"{_session.UserName} ({(_session.Role == UserRole.Manager ? "관리자" : "작업자")})" : "";
-        CurrentPage = IsLoggedIn ? Pages[0] : _login;
+        CurrentPage = _login;
+        Pages = IsLoggedIn ? _createPages() : [];
+        if (IsLoggedIn) CurrentPage = Pages[0];
         if (!IsLoggedIn && !_signingOut) _login.ShowExpired();
         CommandManager.InvalidateRequerySuggested();
     }

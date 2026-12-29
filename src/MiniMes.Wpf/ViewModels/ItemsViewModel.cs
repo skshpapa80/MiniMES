@@ -52,11 +52,12 @@ public class ItemsViewModel : PageViewModel
     {
         var item = await _api.RegisterItemAsync(Code, Name, Type, Spec, Unit, RouteCode);
 
-        Search = "";
-        await LoadAsync();
-        Selected = Items.FirstOrDefault(x => x.ItemCode == item.ItemCode);
-        Code = Name = Spec = RouteCode = "";
-        Show($"저장했습니다: {item.ItemCode}");
+        Search = Code = Name = Spec = RouteCode = "";
+        await ShowSavedAsync($"저장했습니다: {item.ItemCode}", async () =>
+        {
+            await LoadAsync();
+            Selected = Items.FirstOrDefault(x => x.ItemCode == item.ItemCode);
+        });
     });
 
     private void ApplyFilter()

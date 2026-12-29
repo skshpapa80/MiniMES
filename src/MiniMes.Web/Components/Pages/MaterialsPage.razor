@@ -139,8 +139,8 @@
         var lot = await Api.ReceiveMaterialAsync(_recvItem, _recvQty!.Value, _supplier);
         _recvQty = null;
         _supplier = "";
-        _lots = await Api.GetMaterialLotsAsync();
-        Show($"입고했습니다: {lot.MaterialLotId} ({lot.ItemCode} {lot.ReceivedQty}개)");
+        await ShowSavedAsync($"입고했습니다: {lot.MaterialLotId} ({lot.ItemCode} {lot.ReceivedQty}개)",
+            async () => _lots = await Api.GetMaterialLotsAsync());
     });
 
     private Task LoadBomAsync() => RunAsync(async () =>
@@ -149,7 +149,7 @@
     private Task AddBomAsync() => RunAsync(async () =>
     {
         var line = await Api.RegisterBomLineAsync(_parent, _opSeq!.Value, _child, _qtyPer!.Value);
-        _bom = await Api.GetBomAsync(_parent);
-        Show($"BOM 을 추가했습니다: {line.ParentCode} {line.OpSeq} 공정 {line.ChildCode} × {line.QtyPer}");
+        await ShowSavedAsync($"BOM 을 추가했습니다: {line.ParentCode} {line.OpSeq} 공정 {line.ChildCode} × {line.QtyPer}",
+            async () => _bom = await Api.GetBomAsync(_parent));
     });
 }

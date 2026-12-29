@@ -90,8 +90,7 @@
         _goal = null;
         _filter = null;
         _selectedNo = order.OrderNo;
-        await LoadAsync();
-        Show($"작업지시를 만들었습니다: {order.OrderNo}");
+        await ShowSavedAsync($"작업지시를 만들었습니다: {order.OrderNo}", LoadAsync);
     });
 
     private Task ReportAsync() => ChangeAsync("실적 등록", async seen =>
@@ -105,7 +104,7 @@
     private Task ChangeAsync(string action, Func<WorkOrderDto, Task<WorkOrderDto>> change) => RunAsync(async () =>
     {
         var seen = Selected!;
-        if (await TryAsync(() => change(seen))) Show($"{action}: {seen.OrderNo}");
-        await LoadAsync();
+        if (await TryAsync(() => change(seen))) await ShowSavedAsync($"{action}: {seen.OrderNo}", LoadAsync);
+        else await LoadAsync();
     });
 }

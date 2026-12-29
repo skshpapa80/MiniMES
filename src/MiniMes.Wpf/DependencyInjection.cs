@@ -13,12 +13,19 @@ public static class DependencyInjection
         services.AddSingleton(new LiveOptions(http.BaseAddress!));
         services.AddSingleton(sp => new LiveUpdates(sp.GetRequiredService<LiveOptions>(), sp.GetRequiredService<MesApiClient>().Session));
         services.AddSingleton<LoginViewModel>();
-        services.AddSingleton<ItemsViewModel>();
-        services.AddSingleton<RoutesViewModel>();
-        services.AddSingleton<WorkOrdersViewModel>();
-        services.AddSingleton<LotsViewModel>();
-        services.AddSingleton<PopViewModel>();
-        services.AddSingleton<DashboardViewModel>();
+        services.AddTransient<ItemsViewModel>();
+        services.AddTransient<RoutesViewModel>();
+        services.AddTransient<WorkOrdersViewModel>();
+        services.AddTransient<LotsViewModel>();
+        services.AddTransient<PopViewModel>();
+        services.AddTransient<DashboardViewModel>();
+        // 메뉴 순서. MainViewModel 이 로그인할 때마다 불러 화면을 새로 만든다.
+        services.AddSingleton<Func<IReadOnlyList<PageViewModel>>>(sp => () =>
+        [
+            sp.GetRequiredService<ItemsViewModel>(), sp.GetRequiredService<RoutesViewModel>(),
+            sp.GetRequiredService<WorkOrdersViewModel>(), sp.GetRequiredService<LotsViewModel>(),
+            sp.GetRequiredService<PopViewModel>(), sp.GetRequiredService<DashboardViewModel>(),
+        ]);
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
         return services;

@@ -104,15 +104,15 @@ public class PopViewModel : PageViewModel
     {
         var lotId = Info!.Lot.LotId;
         var step = (Info.Current ?? Info.Next)?.OpName;
-        await TryAsync(async () =>
+        var saved = await TryAsync(async () =>
         {
-            var info = await track(lotId);
-            Equipment = info.Next?.EquipmentCode ?? "";   // 앞 공정의 설비가 남지 않게
+            Info = await track(lotId);
+            Equipment = Info.Next?.EquipmentCode ?? "";   // 앞 공정의 설비가 남지 않게
             ClearDefects();
             Materials = "";
             Show($"{step} {action}: {lotId}");
         });
-        await RefreshAsync();
+        if (!saved) await RefreshAsync();   // 거절되면 최신 상태를 다시 읽는다
     }
 
     private async Task RefreshAsync()

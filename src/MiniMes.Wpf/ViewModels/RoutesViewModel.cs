@@ -85,9 +85,8 @@ public class RoutesViewModel : PageViewModel
             throw new DomainException("표준 시간은 숫자로 입력하세요.");
         var step = await _api.RegisterStepAsync(RouteCode, seq, OpCode, OpName, Equipment, IsInspection, std);
 
-        await ReloadAsync(step.RouteCode);
         OpSeq = OpCode = OpName = Equipment = StdSeconds = "";
         IsInspection = false;
-        Show($"저장했습니다: {step.RouteCode} {step.OpSeq}번 공정");
+        await ShowSavedAsync($"저장했습니다: {step.RouteCode} {step.OpSeq}번 공정", () => ReloadAsync(step.RouteCode));
     });
 }

@@ -19,7 +19,7 @@ public sealed class TestServer : IDisposable
     private readonly SqliteConnection _keepAlive;
     private readonly WebApplicationFactory<Program> _factory;
 
-    public TestServer(TimeProvider? clock = null, Action<IServiceCollection>? server = null)
+    public TestServer(TimeProvider? clock = null, Action<IServiceCollection>? server = null, DelegatingHandler? network = null)
     {
         var connection = $"Data Source=api-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
         _keepAlive = new SqliteConnection(connection);
@@ -35,7 +35,7 @@ public sealed class TestServer : IDisposable
             });
         });
 
-        var client = new ServiceCollection().AddMiniMesWpf(_factory.CreateClient());
+        var client = new ServiceCollection().AddMiniMesWpf(network == null ? _factory.CreateClient() : _factory.CreateDefaultClient(network));
         if (clock != null) client.AddSingleton(clock);
         client.AddSingleton(new LiveOptions(_factory.Server.BaseAddress, o =>
         {

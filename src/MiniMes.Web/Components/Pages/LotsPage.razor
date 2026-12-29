@@ -71,7 +71,6 @@
         var lot = await Api.CreateLotAsync(_orderNo, _line, _qty!.Value);
         _qty = null;
         _selectedId = lot.LotId;
-        await LoadAsync();
-        Show($"Lot을 만들었습니다: {lot.LotId}");
+        await ShowSavedAsync($"Lot을 만들었습니다: {lot.LotId}", LoadAsync);
     });
 }

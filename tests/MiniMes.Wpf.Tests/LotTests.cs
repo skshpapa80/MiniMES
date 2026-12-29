@@ -67,9 +67,12 @@ public sealed class LotTests : IDisposable
         (await OtherTerminalAsync<WorkOrderService, IReadOnlyList<WorkOrder>>(s => s.GetOrdersAsync()))
         .Single(x => x.OrderNo == orderNo);
 
+    private PopViewModel? _pop;
+
+    /// <summary>한 테스트에서는 같은 POP 화면에 이어서 스캔한다.</summary>
     private async Task<PopViewModel> ScanAsync(string barcode)
     {
-        var vm = _services.GetRequiredService<PopViewModel>();
+        var vm = _pop ??= _services.GetRequiredService<PopViewModel>();
         vm.Barcode = barcode;
         await vm.ScanCommand.ExecuteAsync();
         return vm;

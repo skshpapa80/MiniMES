@@ -168,8 +168,7 @@
     private Task EditAsync(Func<Task> edit, string done) => RunAsync(async () =>
     {
         await edit();
-        await LoadAsync();
-        Show(done);
+        await ShowSavedAsync(done, LoadAsync);
     });
 
     private void Pick(DayPlan d)

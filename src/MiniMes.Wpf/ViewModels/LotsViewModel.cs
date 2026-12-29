@@ -53,7 +53,6 @@ public class LotsViewModel : PageViewModel
         var lot = await _api.CreateLotAsync(orderNo, LineCode, qty);
 
         Qty = "";
-        await ReloadAsync(lot.LotId);
-        Show($"Lot을 만들었습니다: {lot.LotId}");
+        await ShowSavedAsync($"Lot을 만들었습니다: {lot.LotId}", () => ReloadAsync(lot.LotId));
     });
 }

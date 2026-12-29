@@ -101,8 +101,7 @@ public class WorkOrdersViewModel : PageViewModel
         var order = await _api.CreateOrderAsync(TargetItem!.ItemCode, goal);
         GoalQty = "";
         Filter = Filters[0];
-        await ReloadAsync(order.OrderNo);
-        Show($"작업지시를 만들었습니다: {order.OrderNo}");
+        await ShowSavedAsync($"작업지시를 만들었습니다: {order.OrderNo}", () => ReloadAsync(order.OrderNo));
     });
 
     private async Task ReportAsync()
@@ -116,14 +115,9 @@ public class WorkOrdersViewModel : PageViewModel
     private async Task<bool> ChangeAsync(string action, Func<WorkOrderDto, Task<WorkOrderDto>> change)
     {
         var seen = Selected!;
-        var saved = false;
-        await TryAsync(async () =>
-        {
-            await change(seen);
-            saved = true;
-            Show($"{action}: {seen.OrderNo}");
-        });
-        await TryAsync(() => ReloadAsync(seen.OrderNo));
+        var saved = await TryAsync(() => change(seen));
+        if (saved) await ShowSavedAsync($"{action}: {seen.OrderNo}", () => ReloadAsync(seen.OrderNo));
+        else await TryAsync(() => ReloadAsync(seen.OrderNo));
         return saved;
     }
 

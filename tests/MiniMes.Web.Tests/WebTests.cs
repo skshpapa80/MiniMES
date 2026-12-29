@@ -227,6 +227,73 @@ public sealed class WebTests : BunitContext
         Assert.Equal("60", page.Find("#qty").GetAttribute("value"));   // 입력값 유지
     }
 
+    /// <summary>저장은 서버까지 가고, 바로 뒤의 조회만 실패한다. 실패로 보이면 사용자가 다시 누른다.</summary>
+    private void BreakReads() => _network.Before = r =>
+        r.Method == HttpMethod.Get ? throw new HttpRequestException("refused") : Task.CompletedTask;
+
+    private void WaitSaved(IRenderedComponent<IComponent> page, string expected)
+    {
+        Wait(page, "#message", expected);
+        Wait(page, "#message", "다시 읽지 못했습니다");
+        Assert.DoesNotContain("error", page.Find("#message").ClassName ?? "");
+        _network.Before = null;
+    }
+
+    [Fact]
+    public async Task 저장한_뒤_조회가_실패해도_저장했다고_알린다()
+    {
+        var order = await StartedOrderAsync();
+
+        var orders = Render<WorkOrdersPage>();
+        Do(orders, "#item", x => x.Change("FG-100"));
+        Do(orders, "#goal", x => x.Change("30"));
+        BreakReads();
+        Do(orders, "#create", x => x.Click());
+        WaitSaved(orders, "작업지시를 만들었습니다");
+        Assert.True(orders.Find("#create").HasAttribute("disabled"));   // 같은 지시를 또 만들 수 없다
+        Assert.Equal(2, (await _api.GetOrdersAsync()).Count);
+
+        var lots = Render<LotsPage>();
+        Do(lots, "#order", x => x.Change(order.OrderNo));
+        Do(lots, "#qty", x => x.Change("60"));
+        BreakReads();
+        Do(lots, "#create", x => x.Click());
+        WaitSaved(lots, "Lot을 만들었습니다");
+        Assert.Single(await _api.GetLotsAsync());
+
+        var materials = Render<MaterialsPage>();
+        Do(materials, "#recv-item", x => x.Change("RM-PCB"));
+        Do(materials, "#recv-qty", x => x.Change("500"));
+        BreakReads();
+        Do(materials, "#receive", x => x.Click());
+        WaitSaved(materials, "입고했습니다");
+        Assert.Single(await _api.GetMaterialLotsAsync());
+
+        var quality = Render<QualityPage>();
+        Do(quality, "#code", x => x.Change("bend"));
+        Do(quality, "#name", x => x.Change("휨"));
+        BreakReads();
+        Do(quality, "#add-code", x => x.Click());
+        WaitSaved(quality, "불량 코드를 등록했습니다");
+
+        var calendar = Render<CalendarPage>();
+        Do(calendar, "#stop-reason", x => x.Change("노즐 교체"));
+        BreakReads();
+        Do(calendar, "#add-stop", x => x.Click());
+        WaitSaved(calendar, "계획 정지를 등록했습니다");
+    }
+
+    [Fact]
+    public async Task 상태를_바꾼_뒤_조회가_실패해도_바꿨다고_알린다()
+    {
+        await _api.CreateOrderAsync("FG-100", 10);
+        var page = Render<WorkOrdersPage>();
+        Do(page, "tbody tr", x => x.Click());
+        BreakReads();
+        Do(page, "#release", x => x.Click());
+        WaitSaved(page, "확정:");
+    }
+
     [Fact]
     public async Task POP에서_세_공정을_마친다()
     {

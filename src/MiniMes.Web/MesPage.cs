@@ -45,6 +45,13 @@ public abstract class MesPage : ComponentBase
         }
     }
 
+    /// <summary>저장이 끝난 뒤에 부른다. 목록을 다시 읽지 못해도 저장은 되었다고 알린다 (실패로 보이면 다시 누른다).</summary>
+    protected async Task ShowSavedAsync(string message, Func<Task> reload)
+    {
+        var reloaded = await TryAsync(reload);
+        Show(reloaded ? message : $"{message} (목록은 다시 읽지 못했습니다)");
+    }
+
     /// <summary>버튼용: 처리하는 동안 다시 누를 수 없다.</summary>
     protected async Task RunAsync(Func<Task> work)
     {

@@ -103,14 +103,14 @@
     {
         var code = await Api.RegisterDefectCodeAsync(_code, _name);
         (_code, _name) = ("", "");
-        _codes = await Api.GetDefectCodesAsync();
-        Show($"불량 코드를 등록했습니다: {code.Code} {code.Name}");
+        await ShowSavedAsync($"불량 코드를 등록했습니다: {code.Code} {code.Name}", LoadCodesAsync);
     });
 
     private Task ToggleAsync(DefectCode c) => RunAsync(async () =>
     {
         var changed = await Api.SetDefectCodeActiveAsync(c.Code, !c.IsActive);
-        _codes = await Api.GetDefectCodesAsync();
-        Show($"{changed.Code} {(changed.IsActive ? "사용" : "사용 중지")}");
+        await ShowSavedAsync($"{changed.Code} {(changed.IsActive ? "사용" : "사용 중지")}", LoadCodesAsync);
     });
+
+    private async Task LoadCodesAsync() => _codes = await Api.GetDefectCodesAsync();
 }

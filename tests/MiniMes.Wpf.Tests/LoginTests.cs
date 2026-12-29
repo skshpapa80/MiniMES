@@ -51,16 +51,49 @@ public sealed class LoginTests : IDisposable
         Assert.False(_main.IsLoggedIn);
     }
 
+    private T Page<T>() where T : PageViewModel => _main.Pages.OfType<T>().Single();
+
     [Fact]
     public async Task 작업자는_등록_버튼이_꺼진다()
     {
         await LoginAsync("worker");
-        var items = _server.Client.GetRequiredService<ItemsViewModel>();
-        items.Code = items.Name = "X";
-        Assert.False(items.SaveCommand.CanExecute(null));
+        Page<ItemsViewModel>().Code = Page<ItemsViewModel>().Name = "X";
+        Assert.False(Page<ItemsViewModel>().SaveCommand.CanExecute(null));
         await _main.LogoutCommand.ExecuteAsync();
         await LoginAsync("manager");
-        Assert.True(items.SaveCommand.CanExecute(null));
+        Page<ItemsViewModel>().Code = Page<ItemsViewModel>().Name = "X";
+        Assert.True(Page<ItemsViewModel>().SaveCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task 다음_사람은_앞사람이_치던_값과_메시지를_보지_않는다()
+    {
+        await LoginAsync("manager");
+        var items = Page<ItemsViewModel>();
+        (items.Code, items.Name, items.Search) = ("fg-100", "중복", "fg");
+        await items.SaveCommand.ExecuteAsync();
+        Assert.True(items.IsError);
+        Page<PopViewModel>().Equipment = "SMT-01";
+        Page<WorkOrdersViewModel>().GoalQty = "100";
+
+        await _main.LogoutCommand.ExecuteAsync();
+        await LoginAsync("worker");
+
+        items = Page<ItemsViewModel>();
+        Assert.Same(items, _main.CurrentPage);
+        Assert.Equal(("", "", "", ""), (items.Code, items.Name, items.Search, items.Message));
+        Assert.Equal("", Page<PopViewModel>().Equipment);
+        Assert.Equal("", Page<WorkOrdersViewModel>().GoalQty);
+    }
+
+    [Fact]
+    public async Task 같은_사람이_메뉴를_옮겨_다니면_치던_값이_남는다()
+    {
+        await LoginAsync("manager");
+        Page<ItemsViewModel>().Code = "FG-2";
+        _main.CurrentPage = Page<RoutesViewModel>();
+        _main.CurrentPage = _main.Pages[0];
+        Assert.Equal("FG-2", ((ItemsViewModel)_main.CurrentPage).Code);
     }
 
     [Fact]
