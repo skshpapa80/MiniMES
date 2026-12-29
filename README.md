@@ -73,7 +73,7 @@ MiniMes.slnx
 │  ├─ MiniMes.Simulator            설비 시뮬레이터 (MQTT 로 신호를 보내는 콘솔 프로그램)
 │  └─ Shared                       Api 와 Web 이 함께 쓰는 코드 (HTTPS 강제, Windows 서비스와 로그)
 ├─ tests/
-│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태·고장 시간 단위 테스트 45개
+│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태·고장 시간·상태 규칙 단위 테스트 55개
 │  ├─ MiniMes.Infrastructure.Tests SQLite 와 SQL Server(LocalDB) 테스트 16개
 │  ├─ MiniMes.Wpf.Tests            ViewModel 테스트 66개 (API 서버를 메모리에 띄워 HTTP 로 연결)
 │  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질·근무 달력·실시간 알림·설비 연결·DB 준비·보고서 테스트 82개
