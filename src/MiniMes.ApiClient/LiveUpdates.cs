@@ -66,7 +66,7 @@ public sealed class LiveUpdates(LiveOptions options, ApiSession session) : IDisp
         }).Build();
         var closed = new TaskCompletionSource();
         hub.Closed += _ => { closed.TrySetResult(); return Task.CompletedTask; };
-        hub.On(LiveSignal.Changed, RaiseAsync);
+        hub.On(LiveSignal.Changed, () => stop.IsCancellationRequested ? Task.CompletedTask : RaiseAsync());   // 멈춘 뒤 도착한 알림은 버린다
 
         try
         {

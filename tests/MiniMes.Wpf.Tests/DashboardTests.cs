@@ -95,7 +95,8 @@ public sealed class DashboardTests : IDisposable
     {
         var vm = await OpenAsync();
         Assert.Contains("연결 끊김", vm.LiveText);
-        vm.Live.Changed += vm.OpenAsync;   // 화면(DashboardView)이 하는 일
+        var reading = Task.CompletedTask;
+        vm.Live.Changed += () => reading = Task.WhenAll(reading, vm.OpenAsync());   // 화면(DashboardView)이 하는 일
         vm.Live.Start();
         await UntilAsync(() => vm.LiveText == "● 실시간");
 
@@ -104,6 +105,8 @@ public sealed class DashboardTests : IDisposable
         await UntilAsync(() => vm.Data!.RunningLots == 1);
 
         vm.Live.Stop();
+        await Task.Delay(100);
+        await reading;   // 멈추기 전에 시작한 읽기는 끝까지 간다. 그 뒤에 바꿔야 "멈추면 받지 않는다"를 확인할 수 있다.
         await DoAsync<LotService, LotInfo>(s => s.TrackOutAsync(lot.LotId, []));
         await Task.Delay(600);
         Assert.Equal(1, vm.Data!.RunningLots);
