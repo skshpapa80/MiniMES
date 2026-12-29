@@ -697,15 +697,29 @@ public sealed class ApiTests : IDisposable
     public async Task 한꺼번에_바뀌면_알림을_모으고_마지막_변경은_놓치지_않는다()
     {
         int count = 0, seen = 0;
+        var reading = new Lock();
+        var finished = false;
         using var live = Listen(_api.Session, () =>
         {
-            Interlocked.Increment(ref count);
-            seen = _api.GetOrdersAsync().GetAwaiter().GetResult().Count;
+            lock (reading)
+            {
+                if (finished) return;
+                Interlocked.Increment(ref count);
+                seen = _api.GetOrdersAsync().GetAwaiter().GetResult().Count;
+            }
         });
-        await UntilAsync(() => live.IsLive && count == 1);
-        for (var i = 0; i < 40; i++) await _api.CreateOrderAsync("FG-100", 1);
-        await UntilAsync(() => seen == 40);
-        Assert.InRange(count, 2, 20);
+        try
+        {
+            await UntilAsync(() => live.IsLive && count == 1);
+            for (var i = 0; i < 40; i++) await _api.CreateOrderAsync("FG-100", 1);
+            await UntilAsync(() => seen == 40);
+            Assert.InRange(count, 2, 20);
+        }
+        finally
+        {
+            // 남은 알림이 한 번 더 읽을 수 있다. 읽기가 끝나기를 기다리고 더 읽지 않게 해야 DB 파일을 지울 수 있다.
+            lock (reading) finished = true;
+        }
     }
 
     [Fact]
