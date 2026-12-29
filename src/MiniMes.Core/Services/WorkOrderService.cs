@@ -49,31 +49,34 @@ public class WorkOrderService(
     public Task<WorkOrder> StartAsync(OrderSnapshot seen) => ChangeAsync(seen, AuditAction.OrderStarted, x => x.Start(Now));
     public Task<WorkOrder> CloseAsync(OrderSnapshot seen) => ChangeAsync(seen, AuditAction.OrderClosed, x => x.Close());
 
-    public async Task<WorkOrder> CompleteAsync(OrderSnapshot seen)
-    {
-        var open = (await lots.ListByOrderAsync(seen.OrderNo)).FirstOrDefault(x => x.Status != LotStatus.Finished);
-        if (open != null) throw new DomainException($"아직 끝나지 않은 Lot이 있습니다: {open.LotId}");
-        return await ChangeAsync(seen, AuditAction.OrderCompleted, x => x.Complete(Now));
-    }
+    public Task<WorkOrder> CompleteAsync(OrderSnapshot seen) =>
+        ChangeAsync(seen, AuditAction.OrderCompleted, x => x.Complete(Now), check: async () =>
+        {
+            var open = (await lots.ListByOrderAsync(seen.OrderNo)).FirstOrDefault(x => x.Status != LotStatus.Finished);
+            if (open != null) throw new DomainException($"아직 끝나지 않은 Lot이 있습니다: {open.LotId}");
+        });
 
     public async Task<WorkOrder> ReportAsync(OrderSnapshot seen, int good, int defect)
     {
         if (good > MaxQty || defect > MaxQty) throw new DomainException($"수량은 {MaxQty} 이하여야 합니다.");
         if (good == 0 && defect == 0) throw new DomainException("양품이나 불량 수량을 입력하세요.");
-        if ((await lots.ListByOrderAsync(seen.OrderNo)).Count > 0)
-            throw new DomainException("Lot이 있는 작업지시는 POP에서 실적이 등록됩니다.");
         return await ChangeAsync(seen, AuditAction.ResultReported, x => x.ReportResult(good, defect),
-            $"양품 {good}, 불량 {defect}");
+            $"양품 {good}, 불량 {defect}", check: async () =>
+            {
+                if ((await lots.ListByOrderAsync(seen.OrderNo)).Count > 0)
+                    throw new DomainException("Lot이 있는 작업지시는 POP에서 실적이 등록됩니다.");
+            });
     }
 
     /// <summary>최신 상태를 읽고 → 규칙에 따라 바꾸고 → 기록과 함께 저장한다.</summary>
     private async Task<WorkOrder> ChangeAsync(
-        OrderSnapshot seen, AuditAction action, Action<WorkOrder> change, string? detail = null)
+        OrderSnapshot seen, AuditAction action, Action<WorkOrder> change, string? detail = null, Func<Task>? check = null)
     {
         var order = await orders.FindAsync(seen.OrderNo)
                     ?? throw new DomainException($"없는 작업지시입니다: {seen.OrderNo}");
         if (order.State != seen.State)
             throw new DomainException("다른 단말에서 먼저 변경했습니다. 최신 내용을 확인하세요.");
+        if (check != null) await check();   // 작업지시보다 나중에 읽는다. 그 뒤의 변경은 저장이 막는다
         change(order);
         await audit.WriteAsync(action, order.OrderNo, detail ?? $"{seen.State} → {order.State}");
         await unitOfWork.SaveChangesAsync();

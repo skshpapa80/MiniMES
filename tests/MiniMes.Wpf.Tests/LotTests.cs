@@ -3,6 +3,7 @@ using MiniMes.Core.Quality;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MiniMes.Core.Abstractions;
+using MiniMes.Core.Common;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
 using MiniMes.Core.Services;
@@ -21,8 +22,14 @@ public sealed class LotTests : IDisposable
 
     public LotTests()
     {
-        _server = new TestServer(new FixedClock(), s => s.AddScoped<IUnitOfWork>(sp => new HookedUnitOfWork(
-            ActivatorUtilities.CreateInstance<DuplicateAwareUnitOfWork>(sp), _hook)));
+        _server = new TestServer(new FixedClock(), s =>
+        {
+            s.AddSingleton(_hook);
+            s.AddScoped<IWorkOrderRepository, HookedOrders>();
+            s.AddScoped<ILotRepository, HookedLots>();
+            s.AddScoped<IUnitOfWork>(sp => new HookedUnitOfWork(
+                ActivatorUtilities.CreateInstance<DuplicateAwareUnitOfWork>(sp), _hook));
+        });
     }
 
     public void Dispose() => _server.Dispose();
@@ -33,10 +40,30 @@ public sealed class LotTests : IDisposable
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
-    /// <summary>저장 직전에 다른 단말이 끼어드는 상황을 한 번 만든다.</summary>
+    /// <summary>저장 직전이나 첫 번째 조회 직후에 다른 단말이 끼어드는 상황을 한 번 만든다.</summary>
     private sealed class SaveHook
     {
         public Func<Task>? BeforeNextSave { get; set; }
+        public Func<Task>? AfterNextRead { get; set; }
+
+        public async Task<T> ReadAsync<T>(Task<T> read)
+        {
+            var result = await read;
+            var after = AfterNextRead;
+            AfterNextRead = null;
+            if (after != null) await after();
+            return result;
+        }
+    }
+
+    private sealed class HookedOrders(MesDbContext db, SaveHook hook) : EfWorkOrderRepository(db), IWorkOrderRepository
+    {
+        Task<WorkOrder?> IWorkOrderRepository.FindAsync(string orderNo, CancellationToken ct) => hook.ReadAsync(FindAsync(orderNo, ct));
+    }
+
+    private sealed class HookedLots(MesDbContext db, SaveHook hook) : EfLotRepository(db), ILotRepository
+    {
+        Task<IReadOnlyList<Lot>> ILotRepository.ListByOrderAsync(string orderNo, CancellationToken ct) => hook.ReadAsync(ListByOrderAsync(orderNo, ct));
     }
 
     private sealed class HookedUnitOfWork(IUnitOfWork inner, SaveHook hook) : IUnitOfWork
@@ -118,6 +145,29 @@ public sealed class LotTests : IDisposable
         Assert.True(vm.IsError);
         Assert.Contains(expected, vm.Message);
         Assert.Empty(vm.Lots);
+    }
+
+    /// <summary>Lot 이 먼저 생겼으면 규칙이, 확인한 뒤에 생겼으면 저장이 막아야 한다.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task 완료나_실적_등록_중에_Lot이_생기면_거부한다(bool report, bool beforeSave)
+    {
+        var order = await StartedOrderAsync();
+        Func<Task> otherTerminal = () => NewLotAsync(order.OrderNo, 60);
+        if (beforeSave) _hook.BeforeNextSave = otherTerminal;
+        else _hook.AfterNextRead = otherTerminal;
+
+        var error = await Record.ExceptionAsync(() => OtherTerminalAsync<WorkOrderService, WorkOrder>(
+            s => report ? s.ReportAsync(order, 50, 0) : s.CompleteAsync(order)));
+        Assert.IsType(beforeSave ? typeof(DbUpdateConcurrencyException) : typeof(DomainException), error);
+
+        var saved = await ReadOrderAsync(order.OrderNo);
+        Assert.Equal((WorkOrderState.InProgress, 0), (saved.State, saved.GoodQty));
+        var lot = Assert.Single(await OtherTerminalAsync<LotService, IReadOnlyList<Lot>>(s => s.GetLotsAsync()));
+        await OtherTerminalAsync<LotService, LotInfo>(s => s.TrackInAsync(lot.LotId, null));   // 만든 Lot 은 투입할 수 있다
     }
 
     [Fact]
