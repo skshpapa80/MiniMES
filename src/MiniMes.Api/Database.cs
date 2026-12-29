@@ -92,6 +92,7 @@ public static class Database
     public static async Task BackupAsync(MesDbContext context, string path)
     {
         var db = context.Database;
+        if (!await ExistsAsync(db, default)) throw new DomainException("백업할 DB 가 없습니다. 연결 설정을 확인하세요.");
         if (db.IsSqlite())
         {
             await db.ExecuteSqlAsync($"VACUUM INTO {path}");   // 서버가 켜져 있어도 안전하게 복사된다

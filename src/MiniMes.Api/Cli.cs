@@ -20,7 +20,7 @@ public static class Cli
         MiniMes.Api migrate                      DB 만들기, 새 버전에 맞게 고치기
         MiniMes.Api grant <Windows 계정>         서비스 계정에 읽기·쓰기 허용 (SQL Server)
         MiniMes.Api import <SQLite 파일>         SQLite 데이터를 빈 SQL Server 로 옮기기
-        MiniMes.Api backup <파일>
+        MiniMes.Api backup <파일>                DB 를 고치지 않고 지금 그대로 백업
         """;
 
     public static bool IsCommand(string[] args) => args is ["user" or "equipment" or "migrate" or "grant" or "import" or "backup", ..];
@@ -29,6 +29,8 @@ public static class Cli
     {
         try
         {
+            // 백업은 지금 모습 그대로 남긴다. 먼저 고치면 업데이트 전으로 돌아갈 곳이 없다.
+            if (args is ["backup", ..]) return await BackupAsync(services, args);
             await Database.MigrateAsync(services);
             return await RunCommandAsync(services, args);
         }
@@ -37,6 +39,21 @@ public static class Cli
             Console.Error.WriteLine(ex.Message);
             return 1;
         }
+    }
+
+    private static async Task<int> BackupAsync(IServiceProvider services, string[] args)
+    {
+        if (args is not [_, var file])
+        {
+            Console.Error.WriteLine(Help);
+            return 2;
+        }
+        var path = Path.GetFullPath(file);
+        if (File.Exists(path)) throw new DomainException($"이미 있는 파일입니다: {path}");
+        await using var scope = services.CreateAsyncScope();
+        await Database.BackupAsync(scope.ServiceProvider.GetRequiredService<MesDbContext>(), path);
+        Console.WriteLine("완료했습니다.");
+        return 0;
     }
 
     private static async Task<int> RunCommandAsync(IServiceProvider services, string[] args)
@@ -65,11 +82,6 @@ public static class Cli
                 break;
             case ["equipment", "disable", var code]:
                 await equipments.DisableAsync(code);
-                break;
-            case ["backup", var file]:
-                var path = Path.GetFullPath(file);
-                if (File.Exists(path)) throw new DomainException($"이미 있는 파일입니다: {path}");
-                await Database.BackupAsync(db, path);
                 break;
             case ["migrate"]:
                 break;   // 위에서 이미 했다
