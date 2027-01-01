@@ -1,6 +1,7 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using MiniMes.Core.Audit;
@@ -8,6 +9,7 @@ using MiniMes.Core.Calendar;
 using MiniMes.Core.Common;
 using MiniMes.Core.Equipments;
 using MiniMes.Core.Items;
+using MiniMes.Core.Labels;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
 using MiniMes.Core.Users;
@@ -115,6 +117,16 @@ public sealed class SqlServerTests : IDisposable
         Assert.IsType<DbUpdateConcurrencyException>(Assert.Single(results, x => x != null));
     }
 
+    [LocalDbFact]
+    public async Task 전부터_있던_원자재의_입고일은_등록한_날로_채운다()
+    {
+        await using var db = NewDb();
+        await db.GetService<IMigrator>().MigrateAsync("InitialSqlServer");
+        await db.Database.ExecuteSqlRawAsync(DatabaseTests.MaterialLotRow);
+        await db.Database.MigrateAsync();
+        Assert.Equal(new DateOnly(2026, 12, 21), (await db.MaterialLots.SingleAsync()).ReceivedOn);
+    }
+
     // ------------------------------------------------------------ 데이터 옮기기
 
     private async Task FillSqliteAsync()
@@ -136,7 +148,8 @@ public sealed class SqlServerTests : IDisposable
         for (var i = 1; i <= 3; i++)
             db.AuditLogs.Add(new AuditLog { At = Now, UserId = "kim", Action = AuditAction.LoginSucceeded, Target = "kim" });
 
-        var material = MaterialLot.Receive("M1", "RM-PCB", 100, "공급사-7", Now);
+        var material = MaterialLot.Receive("M1", "RM-PCB", 100, "공급사-7", Now, new DateOnly(2026, 12, 20));
+        db.LabelIssues.Add(new LabelIssue { Code = "M1", IssueNo = 2, Reason = "찢어짐", IssuedAt = Now, IssuedBy = "kim" });
         var order = new WorkOrder { OrderNo = "WO-1", ItemCode = "FG-100", GoalQty = 100 };
         order.Release();
         order.Start(Now);

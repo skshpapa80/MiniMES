@@ -66,6 +66,22 @@ public class MaterialTests
         Assert.Equal(60, pcb.RemainingQty);
     }
 
+    // ------------------------------------------------------------ 입고일 (EP20)
+
+    [Fact]
+    public void 입고일은_비우면_오늘이고_지난_날짜는_되지만_내일은_안_된다()
+    {
+        MaterialLot On(DateOnly? date) => MaterialLot.Receive("M1", "RM-PCB", 1, null, Now, date);
+        var today = new DateOnly(2026, 12, 21);
+
+        Assert.Equal(today, On(null).ReceivedOn);
+        Assert.Equal(today, On(today).ReceivedOn);
+        var late = On(today.AddDays(-3));
+        Assert.Equal((today.AddDays(-3), Now), (late.ReceivedOn, late.ReceivedAt));   // 등록 시각은 따로 남는다
+        Assert.Contains("늦을 수 없습니다", Assert.Throws<DomainException>(() => On(today.AddDays(1))).Message);
+        Assert.Contains("연도", Assert.Throws<DomainException>(() => On(new DateOnly(26, 12, 21))).Message);
+    }
+
     // ------------------------------------------------------------ 예상 수량 (EP19)
 
     private static readonly Dictionary<string, string> Names = new() { ["RM-PCB"] = "PCB 기판", ["RM-CHIP"] = "센서 칩" };

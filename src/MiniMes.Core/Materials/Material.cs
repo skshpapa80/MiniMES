@@ -21,14 +21,23 @@ public class MaterialLot
     public required string ItemCode { get; init; }
     public string? SupplierLot { get; init; }             // 공급사가 붙인 Lot 번호
     public required int ReceivedQty { get; init; }
-    public required DateTime ReceivedAt { get; init; }
+    public required DateOnly ReceivedOn { get; init; }    // 입고일: 실제로 받은 날 (EP20)
+    public required DateTime ReceivedAt { get; init; }    // 등록 시각: 화면에서 입력한 때
     public int RemainingQty { get; private set; }
 
-    public static MaterialLot Receive(string id, string itemCode, int qty, string? supplierLot, DateTime now) => new()
+    /// <summary>receivedOn 을 비우면 오늘. 지난 날짜는 되고, 아직 오지 않은 날짜는 안 된다.</summary>
+    public static MaterialLot Receive(string id, string itemCode, int qty, string? supplierLot, DateTime now, DateOnly? receivedOn = null)
     {
-        MaterialLotId = id, ItemCode = itemCode, ReceivedQty = qty,
-        SupplierLot = supplierLot, ReceivedAt = now, RemainingQty = qty,
-    };
+        var today = DateOnly.FromDateTime(now);
+        var date = receivedOn ?? today;
+        if (date > today) throw new DomainException($"입고일은 오늘({today:yyyy-MM-dd})보다 늦을 수 없습니다: {date:yyyy-MM-dd}");
+        if (date.Year < 2000) throw new DomainException($"입고일의 연도를 확인하세요: {date:yyyy-MM-dd}");   // 26 을 치면 0026년이 된다
+        return new()
+        {
+            MaterialLotId = id, ItemCode = itemCode, ReceivedQty = qty, SupplierLot = supplierLot,
+            ReceivedOn = date, ReceivedAt = now, RemainingQty = qty,
+        };
+    }
 
     /// <summary>공정에 투입한 만큼 잔량을 줄인다.</summary>
     public void Consume(int qty)

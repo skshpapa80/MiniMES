@@ -12,6 +12,7 @@
 <body>
     <Routes @rendermode="Mode" />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script>window.printSoon = () => { setTimeout(() => window.print()); };</script>
 </body>
 </html>
 

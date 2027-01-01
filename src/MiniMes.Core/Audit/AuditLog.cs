@@ -28,6 +28,8 @@ public enum AuditAction
     EquipmentDisabled,    // 설비 차단
     BomChanged,           // BOM 수량 변경 (EP19)
     BomRemoved,           // BOM 삭제
+    LabelIssued,          // 라벨 발행 (EP20)
+    LabelReissued,        // 라벨 재발행
 }
 
 /// <summary>감사 로그 (TB_AUDIT_LOG) — 누가 · 언제 · 무엇을 했는지. 한 번 쓰면 바꾸지 않는다.</summary>

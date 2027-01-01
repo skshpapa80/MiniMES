@@ -1,4 +1,5 @@
 using MiniMes.Contracts;
+using MiniMes.Core.Labels;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
 using MiniMes.Core.Quality;
@@ -79,13 +80,21 @@ public static class Endpoints
         materials.MapGet("/", async (string? item, MaterialService s) =>
             (await s.GetMaterialLotsAsync(item)).Select(x => x.ToDto()));
         materials.MapPost("/", async (ReceiveMaterialRequest r, ScopedRunner run) =>
-            (await run.RunWithRetryAsync<MaterialService, MaterialLot>(s => s.ReceiveAsync(r.ItemCode, r.Qty, r.SupplierLot))).ToDto())
+            (await run.RunWithRetryAsync<MaterialService, MaterialLot>(s => s.ReceiveAsync(r.ItemCode, r.Qty, r.SupplierLot, r.ReceivedOn))).ToDto())
             .RequireAuthorization(Auth.ManagerOnly);
         materials.MapGet("/{id}/trace", async (string id, MaterialService s) =>
         {
             var (lot, usages) = await s.TraceAsync(id);
             return new MaterialTraceDto(lot.ToDto(), usages);
         });
+    }
+
+    /// <summary>라벨이 찢어지면 현장에서 바로 다시 뽑아야 하므로 작업자도 쓸 수 있다. 누가 왜 뽑았는지는 남는다. (EP20)</summary>
+    public static void MapLabels(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/labels", (string[] code, LabelService s) => s.GetAsync(code));
+        app.MapPost("/api/labels", (IssueLabelsRequest r, ScopedRunner run) =>
+            run.RunWithRetryAsync<LabelService, IReadOnlyList<Label>>(s => s.IssueAsync(r.Codes, r.Reason)));
     }
 
     public static void MapQuality(this IEndpointRouteBuilder app)
@@ -145,5 +154,6 @@ public static class Endpoints
     private static LotInfoDto ToDto(this LotInfo x) => new(x.Lot.ToDto(), x.Product, x.Current, x.Next, x.Needs);
 
     private static MaterialLotDto ToDto(this MaterialLot x) => new(
-        x.MaterialLotId, x.ItemCode, x.SupplierLot, x.ReceivedQty, x.RemainingQty, x.ReceivedAt);
+        x.MaterialLotId, x.ItemCode, x.SupplierLot, x.ReceivedQty, x.RemainingQty,
+        x.ReceivedOn, x.ReceivedAt);
 }

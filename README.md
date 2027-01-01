@@ -47,7 +47,8 @@
 - **로그인과 권한** — 관리자/작업자, 5회 실패 시 5분 잠금, 계정 차단 즉시 반영
 - **작업자 기록 · 감사 로그** — Lot 이력에 투입자·완료자, 등록·상태 변경·로그인·계정 관리 기록 (관리자 전용 변경 기록 화면)
 - **BOM 관리 · 예상 수량** — BOM 추가·수정·삭제(웹, WPF), Lot 을 만들 때 원자재별 필요·사용 가능·부족 수량 표시. 먼저 만든 Lot 이 쓸 수량은 빼고 계산하며, 부족해도 막지 않고 알려 줌
-- **원자재 Lot 추적** — 원자재 입고와 잔량, 투입 시 원자재 Lot 스캔, 제품 ↔ 원자재 양방향 추적
+- **원자재 Lot 추적** — 원자재 입고(입고일은 지난 날짜도 가능, 등록 시각은 따로 기록)와 잔량, 투입 시 원자재 Lot 스캔, 제품 ↔ 원자재 양방향 추적
+- **QR 라벨** — 제품 Lot 과 원자재 Lot 라벨(80×50mm)을 웹과 WPF 에서 인쇄. QR 에는 Lot 번호만 넣음. 발행 기록을 남기고, 재발행은 사유를 적어야 하며 라벨에 "재발행" 표시
 - **품질 검사 · 불량 코드** — 공정 완료 때 불량을 코드별로 입력, 불량 코드 관리(사용 중지), 기간별 파레토와 공정별 불량률
 - **일일 생산 보고서** — 완성·불량·OEE·작업지시·설비 고장·원자재를 하루 단위로 정리, A4 인쇄, 엑셀 파일, 날마다 폴더에 자동 저장
 - **SQLite / SQL Server** — 설정으로 선택, 두 DB 에서 같은 결과, SQLite 데이터를 SQL Server 로 옮기는 명령
@@ -68,17 +69,17 @@ MiniMes.slnx
 │  ├─ MiniMes.Infrastructure       DbContext · 매핑 · 마이그레이션 · 시드 · 리포지토리 구현 (SQLite, SQL Server)
 │  ├─ MiniMes.Contracts            서버와 화면이 주고받는 DTO, JSON 규칙
 │  ├─ MiniMes.Api                  ASP.NET Core Web API 서버 + MQTT 수신 + 엑셀 보고서 + 관리 명령(사용자, 설비, DB 이전, 백업)
-│  ├─ MiniMes.ApiClient            API 호출 코드 (WPF, Blazor 공용)
-│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 품목, BOM 관리, 원자재, 품질 분석, 대시보드, 현황판, 일일 보고서, 설비, 근무 달력, 변경 기록)
-│  ├─ MiniMes.Wpf                  WPF 화면 (품목 관리, 공정 루트, BOM 관리, 작업지시, Lot 관리, POP, 대시보드)
+│  ├─ MiniMes.ApiClient            API 호출 코드와 QR 그리기 (WPF, Blazor 공용)
+│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 품목, BOM 관리, 원자재, 라벨, 품질 분석, 대시보드, 현황판, 일일 보고서, 설비, 근무 달력, 변경 기록)
+│  ├─ MiniMes.Wpf                  WPF 화면 (품목 관리, 공정 루트, BOM 관리, 원자재, 작업지시, Lot 관리, POP, 대시보드)
 │  ├─ MiniMes.Simulator            설비 시뮬레이터 (MQTT 로 신호를 보내는 콘솔 프로그램)
 │  └─ Shared                       Api 와 Web 이 함께 쓰는 코드 (HTTPS 강제, Windows 서비스와 로그)
 ├─ tests/
-│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태·고장 시간·상태 규칙 단위 테스트 60개
-│  ├─ MiniMes.Infrastructure.Tests SQLite 와 SQL Server(LocalDB) 테스트 16개
-│  ├─ MiniMes.Wpf.Tests            ViewModel 테스트 83개 (API 서버를 메모리에 띄워 HTTP 로 연결)
-│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·품질·근무 달력·실시간 알림·설비 연결·DB 준비·백업·보고서 테스트 89개
-│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 42개 (bUnit)
+│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태·고장 시간·상태 규칙 단위 테스트 61개
+│  ├─ MiniMes.Infrastructure.Tests SQLite 와 SQL Server(LocalDB) 테스트 18개
+│  ├─ MiniMes.Wpf.Tests            ViewModel·라벨 테스트 88개 (API 서버를 메모리에 띄워 HTTP 로 연결)
+│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·라벨·품질·근무 달력·실시간 알림·설비 연결·DB 준비·백업·보고서 테스트 93개
+│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 47개 (bUnit)
 └─ deploy/                         배포 스크립트와 안내
 ```
 
@@ -93,6 +94,7 @@ MiniMes.slnx
 | `Audit/AuditLog.cs`, `AuditTrail.cs` | 감사 로그, 변경과 함께 기록하기 | TB_AUDIT_LOG |
 | `Materials/Material.cs` | BOM, 원자재 Lot과 잔량, 투입 원자재, 필요량 나누기 `MaterialAllocator` | TB_BOM, TB_MATERIAL_LOT, TB_LOT_MATERIAL |
 | `Materials/MaterialPlanner.cs` | 원자재 예상 수량, 먼저 만든 Lot 이 쓸 수량 | |
+| `Labels/Label.cs` | 라벨에 적을 내용, 라벨 발행 기록 | TB_LABEL_ISSUE |
 | `Quality/Defect.cs` | 불량 코드, Lot 불량 기록, 불량 합계 규칙 `DefectRules` | TB_DEFECT_CODE, TB_LOT_DEFECT |
 | `Calendar/WorkCalendar.cs` | 근무 시간·휴식·휴일·계획 정지, 계획 구간 만들기 | TB_WORK_PATTERN, TB_WORK_BREAK, TB_SPECIAL_DAY, TB_PLANNED_STOP |
 | `Equipments/Equipment.cs` | 설비와 키, 설비가 보내는 메시지, 받은 신호 | TB_EQUIPMENT, TB_EQUIPMENT_EVENT |

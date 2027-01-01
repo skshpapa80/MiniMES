@@ -8,11 +8,12 @@
     <section>
         <div class="scroll">
         <table id="lots">
-            <thead><tr><th>Lot 번호</th><th>작업지시</th><th>품목</th><th>수량</th><th>공정</th><th>상태</th></tr></thead>
+            <thead><tr><th></th><th>Lot 번호</th><th>작업지시</th><th>품목</th><th>수량</th><th>공정</th><th>상태</th></tr></thead>
             <tbody>
             @foreach (var lot in _lots)
             {
                 <tr @key="lot.LotId" class="@(lot.LotId == _selectedId ? "selected" : "")" @onclick="() => _selectedId = lot.LotId">
+                    <td @onclick:stopPropagation="true"><input type="checkbox" aria-label="@lot.LotId 라벨" checked="@_picked.Contains(lot.LotId)" @onchange="() => _picked.Toggle(lot.LotId)" /></td>
                     <td><button class="link">@lot.LotId</button></td>
                     <td>@lot.OrderNo</td>
                     <td>@lot.ItemCode</td>
@@ -24,6 +25,7 @@
             </tbody>
         </table>
         </div>
+        <LabelLink Codes="_picked" />
         <p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
         <h2>공정 이력</h2>
         <HistoryTable Items="Selected?.Histories" Defects="Selected?.Defects" />
@@ -61,6 +63,7 @@
     private int? _qty;
     private IReadOnlyList<MaterialForecast>? _forecast;
     private int _request;
+    private readonly HashSet<string> _picked = [];
 
     protected override async Task LoadAsync()
     {
@@ -88,6 +91,7 @@
         _qty = null;
         await ForecastAsync();   // 칸을 비웠으니 예상도 지운다
         _selectedId = lot.LotId;
+        _picked.Add(lot.LotId);   // 만들면 바로 라벨을 뽑는다 (EP20)
         await ShowSavedAsync($"Lot을 만들었습니다: {lot.LotId}", LoadAsync);
     });
 }

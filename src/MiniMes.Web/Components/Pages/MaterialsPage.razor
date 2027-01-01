@@ -1,6 +1,7 @@
 @page "/materials"
 @attribute [Authorize]
 @inherits MesPage
+@inject TimeProvider Clock
 <PageTitle>원자재 - Mini-MES</PageTitle>
 
 <h1>원자재 Lot</h1>
@@ -35,19 +36,22 @@
         <h2>입고 목록</h2>
         <div class="scroll">
         <table id="materials">
-            <thead><tr><th>원자재 Lot</th><th>품목</th><th>공급사 Lot</th><th>입고</th><th>잔량</th><th>입고 시각</th></tr></thead>
+            <thead><tr><th></th><th>원자재 Lot</th><th>품목</th><th>공급사 Lot</th><th>입고</th><th>잔량</th><th>입고일</th><th>등록 시각</th></tr></thead>
             <tbody>
             @foreach (var m in _lots)
             {
                 <tr @key="m.MaterialLotId" class="@(m.MaterialLotId == _trace?.Material.MaterialLotId ? "selected" : "")">
+                    <td><input type="checkbox" aria-label="@m.MaterialLotId 라벨" checked="@_picked.Contains(m.MaterialLotId)" @onchange="() => _picked.Toggle(m.MaterialLotId)" /></td>
                     <td><button class="link" @onclick="() => TraceAsync(m.MaterialLotId)">@m.MaterialLotId</button></td>
                     <td>@m.ItemCode</td><td>@(m.SupplierLot ?? "-")</td>
-                    <td>@m.ReceivedQty</td><td>@m.RemainingQty</td><td>@m.ReceivedAt.ToString("MM-dd HH:mm")</td>
+                    <td>@m.ReceivedQty</td><td>@m.RemainingQty</td>
+                    <td>@m.ReceivedOn.ToString("yyyy-MM-dd")</td><td>@m.ReceivedAt.ToString("MM-dd HH:mm")</td>
                 </tr>
             }
             </tbody>
         </table>
         </div>
+        <LabelLink Codes="_picked" />
     </section>
 
     @if (CanManage)
@@ -64,8 +68,9 @@
             </select>
         </label>
         <label>수량 * <input id="recv-qty" type="number" min="1" @bind="_recvQty" /></label>
+        <label>입고일 * <input id="recv-date" type="date" max="@_today.ToString("yyyy-MM-dd")" @bind="_receivedOn" /></label>
         <label>공급사 Lot <input id="recv-supplier" maxlength="50" @bind="_supplier" /></label>
-        <button id="receive" class="primary" disabled="@(Busy || _recvItem == "" || _recvQty == null)" @onclick="ReceiveAsync">입고</button>
+        <button id="receive" class="primary" disabled="@(Busy || _recvItem == "" || _recvQty == null || _receivedOn == null)" @onclick="ReceiveAsync">입고</button>
 
         <p class="muted">목록에 없는 원자재는 <a href="items">품목</a>에서, 공정에 넣을 원자재는 <a href="bom">BOM 관리</a>에서 먼저 등록하세요.</p>
     </aside>
@@ -80,6 +85,17 @@
     private MaterialTraceDto? _trace;
     private string _traceId = "", _recvItem = "", _supplier = "";
     private int? _recvQty;
+    private DateOnly _today;
+    private DateOnly? _receivedOn;
+    private readonly HashSet<string> _picked = [];
+
+    protected override Task OnInitializedAsync()
+    {
+        _receivedOn = _today = Today;
+        return base.OnInitializedAsync();
+    }
+
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
 
     protected override async Task LoadAsync()
     {
@@ -105,10 +121,18 @@
 
     private Task ReceiveAsync() => RunAsync(async () =>
     {
-        var lot = await Api.ReceiveMaterialAsync(_recvItem, _recvQty!.Value, _supplier);
+        if (_today != Today)   // 어제 열어 둔 화면에는 어제 날짜가 들어 있다
+        {
+            _receivedOn = _today = Today;
+            Show("날짜가 바뀌었습니다. 입고일을 확인하고 다시 누르세요.", isError: true);
+            return;
+        }
+        var lot = await Api.ReceiveMaterialAsync(_recvItem, _recvQty!.Value, _supplier, _receivedOn);
+        _picked.Add(lot.MaterialLotId);   // 입고하면 바로 라벨을 뽑는다
         _recvQty = null;
         _supplier = "";
-        await ShowSavedAsync($"입고했습니다: {lot.MaterialLotId} ({lot.ItemCode} {lot.ReceivedQty}개)",
+        _receivedOn = _today;   // 어제 날짜가 남아 다음 입고에 쓰이지 않게
+        await ShowSavedAsync($"입고했습니다: {lot.MaterialLotId} ({lot.ItemCode} {lot.ReceivedQty}개, 입고일 {lot.ReceivedOn:yyyy-MM-dd})",
             async () => _lots = await Api.GetMaterialLotsAsync());
     });
 }

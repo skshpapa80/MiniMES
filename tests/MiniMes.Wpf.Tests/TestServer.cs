@@ -10,6 +10,7 @@ using MiniMes.Api;
 using MiniMes.ApiClient;
 using MiniMes.Core.Services;
 using MiniMes.Core.Users;
+using MiniMes.Wpf.Labels;
 
 namespace MiniMes.Wpf.Tests;
 
@@ -37,6 +38,7 @@ public sealed class TestServer : IDisposable
 
         var client = new ServiceCollection().AddMiniMesWpf(network == null ? _factory.CreateClient() : _factory.CreateDefaultClient(network));
         if (clock != null) client.AddSingleton(clock);
+        client.AddSingleton<ILabelPrinter>(Printer);
         client.AddSingleton(new LiveOptions(_factory.Server.BaseAddress, o =>
         {
             o.Transports = HttpTransportType.LongPolling;   // 메모리 서버에는 진짜 소켓이 없다
@@ -56,6 +58,8 @@ public sealed class TestServer : IDisposable
     public ServiceProvider Client { get; }
 
     public string Password { get; }
+
+    public FakeLabelPrinter Printer { get; } = new();
 
     public Task LoginAsync(string userId = "manager") => Client.GetRequiredService<MesApiClient>().LoginAsync(userId, Password);
 

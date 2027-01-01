@@ -225,7 +225,7 @@ public sealed class ApiTests : IDisposable
     private static readonly string[] GetUrls =
         ["/api/items", "/api/items/producible", "/api/routes", "/api/routes/steps?routeCode=R", "/api/orders", "/api/orders/open",
          "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30", "/api/board", "/api/equipment",
-         "/api/items/FG-100/bom", "/api/items/FG-100/forecast?qty=1", "/api/materials", "/api/materials/A/trace",
+         "/api/items/FG-100/bom", "/api/items/FG-100/forecast?qty=1", "/api/materials", "/api/materials/A/trace", "/api/labels?code=A",
          "/api/defect-codes", "/api/quality?from=2026-11-30&to=2026-11-30",
          "/api/reports/daily?date=2026-11-30", "/api/reports/daily/excel?date=2026-11-30",
          "/api/calendar?from=2026-11-01&to=2026-11-30"];
@@ -250,7 +250,8 @@ public sealed class ApiTests : IDisposable
     ];
 
     private static readonly (string Url, string Json)[] WorkerPosts =
-        [("/api/lots/A/track-in", """{"equipment":null}"""), ("/api/lots/A/track-out", """{"defects":[]}""")];
+        [("/api/lots/A/track-in", """{"equipment":null}"""), ("/api/lots/A/track-out", """{"defects":[]}"""),
+         ("/api/labels", """{"codes":["A"],"reason":null}""")];
 
     private static readonly string[] ManagerDeletes =
         ["/api/items/FG-100/bom?opSeq=10&child=RM-PCB&seen=1", "/api/calendar/breaks/1", "/api/calendar/days/2026-12-25", "/api/calendar/stops/1"];
@@ -626,6 +627,77 @@ public sealed class ApiTests : IDisposable
 
         foreach (var bad in new[] { 0, -1, 10_000_000 })
             await Assert.ThrowsAsync<ApiException>(() => _api.ForecastAsync("FG-100", bad));
+    }
+
+    // ------------------------------------------------------------ 입고일과 라벨 (EP20)
+
+    [Fact]
+    public async Task 입고일을_저장하고_미래는_거부한다()
+    {
+        var today = DateOnly.FromDateTime(Today);
+        var lot = await _api.ReceiveMaterialAsync("RM-PCB", 10, null, today.AddDays(-2));
+        Assert.StartsWith($"M{today:yyMMdd}-", lot.MaterialLotId);   // 번호는 등록한 날로 붙인다
+        await _api.ReceiveMaterialAsync("RM-PCB", 20, null);
+        Assert.Equal([today, today.AddDays(-2)], (await _api.GetMaterialLotsAsync()).Select(x => x.ReceivedOn));
+        Assert.Contains("늦을 수 없습니다", (await Assert.ThrowsAsync<ApiException>(() => _api.ReceiveMaterialAsync("RM-PCB", 10, null, today.AddDays(1)))).Message);
+        Assert.Contains(await _api.GetAuditAsync(Today), x => x.Action == AuditAction.MaterialReceived && x.Detail!.Contains($"입고일 {today.AddDays(-2):yyyy-MM-dd}"));
+    }
+
+    [Fact]
+    public async Task 라벨을_발행하고_다시_발행할_때는_사유를_남긴다()
+    {
+        var pcb = await _api.ReceiveMaterialAsync("RM-PCB", 1500, "SUP-1", DateOnly.FromDateTime(Today).AddDays(-1));
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 50);
+        var codes = new[] { lot.LotId, $" {pcb.MaterialLotId.ToLowerInvariant()} ", lot.LotId };   // 소문자와 중복
+
+        Assert.Equal([0, 0], (await _api.GetLabelsAsync(codes)).Select(x => x.Issued));
+        var worker = await LoginAsync(_factory, _factory.CreateClient(), "worker");
+        var labels = await worker.IssueLabelsAsync(codes);
+        Assert.Equal([(lot.LotId, "제품", "FG-100", 1, false), (pcb.MaterialLotId, "원자재", "RM-PCB", 1, false)],
+            labels.Select(x => (x.Code, x.Kind, x.ItemCode, x.Issued, x.IsReissue)));
+        Assert.Equal([new("수량", "50 EA"), new("작업지시", order.OrderNo)], labels[0].Fields);
+        Assert.Equal([new("수량", "1,500 EA"), new("입고일", $"{Today.AddDays(-1):yyyy-MM-dd}"), new("공급사 Lot", "SUP-1")], labels[1].Fields);
+
+        // 하나라도 이미 발행했으면 사유가 필요하고, 거부되면 처음인 것도 기록하지 않는다
+        var second = await _api.CreateLotAsync(order.OrderNo, "A", 10);
+        foreach (var reason in new[] { null, "  ", new string('가', 101) })
+            await Assert.ThrowsAsync<ApiException>(() => worker.IssueLabelsAsync([second.LotId, lot.LotId], reason));
+        Assert.Equal([0, 1], (await _api.GetLabelsAsync(second.LotId, lot.LotId)).Select(x => x.Issued));
+
+        // 불량이 나와 수량이 줄어도 라벨의 수량은 처음 값 그대로다
+        await worker.TrackInAsync(lot.LotId, null);
+        await worker.TrackOutAsync(lot.LotId, D(3));
+        var again = Assert.Single(await worker.IssueLabelsAsync([lot.LotId], " 찢어짐 "));
+        Assert.True(again is { Issued: 2, IsReissue: true });
+        Assert.Equal("50 EA", again.Fields[0].Value);
+
+        var log = (await _api.GetAuditAsync(Today)).Where(x => x.Action is AuditAction.LabelIssued or AuditAction.LabelReissued).ToList();
+        Assert.Equal(3, log.Count);
+        Assert.Equal((AuditAction.LabelReissued, lot.LotId, "worker", "2번째, 사유: 찢어짐"), (log[0].Action, log[0].Target, log[0].UserId, log[0].Detail));
+    }
+
+    [Fact]
+    public async Task 없는_번호나_너무_많은_장수는_발행하지_않는다()
+    {
+        var pcb = await _api.ReceiveMaterialAsync("RM-PCB", 1, null);
+        foreach (var bad in new string[][] { [], [pcb.MaterialLotId, "L000000-A-0001"], [.. Enumerable.Range(0, 51).Select(x => "M" + x)] })
+            await Assert.ThrowsAsync<ApiException>(() => _api.IssueLabelsAsync(bad));
+        Assert.Equal(0, (await _api.GetLabelsAsync(pcb.MaterialLotId)).Single().Issued);
+    }
+
+    [Fact]
+    public async Task 두_단말이_동시에_첫_라벨을_발행하면_한쪽만_된다()
+    {
+        var pcb = await _api.ReceiveMaterialAsync("RM-PCB", 1, null);
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(async _ =>
+        {
+            try { await _api.IssueLabelsAsync([pcb.MaterialLotId]); return ""; }
+            catch (ApiException ex) { return ex.Message; }
+        }));
+        Assert.Single(results, "");
+        Assert.All(results.Where(x => x != ""), x => Assert.Contains("이미 발행한 라벨", x));
+        Assert.Equal(1, (await _api.GetLabelsAsync(pcb.MaterialLotId)).Single().Issued);
     }
 
     // ------------------------------------------------------------ 품질 검사와 불량 코드 (EP13)

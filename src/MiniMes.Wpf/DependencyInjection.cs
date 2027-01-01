@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using MiniMes.ApiClient;
+using MiniMes.Wpf.Labels;
 using MiniMes.Wpf.ViewModels;
 
 namespace MiniMes.Wpf;
@@ -12,10 +13,13 @@ public static class DependencyInjection
         services.AddSingleton(new MesApiClient(http));
         services.AddSingleton(new LiveOptions(http.BaseAddress!));
         services.AddSingleton(sp => new LiveUpdates(sp.GetRequiredService<LiveOptions>(), sp.GetRequiredService<MesApiClient>().Session));
+        services.AddSingleton<ILabelPrinter, WindowsLabelPrinter>();
+        services.AddSingleton<LabelIssuer>();
         services.AddSingleton<LoginViewModel>();
         services.AddTransient<ItemsViewModel>();
         services.AddTransient<RoutesViewModel>();
         services.AddTransient<BomViewModel>();
+        services.AddTransient<MaterialsViewModel>();
         services.AddTransient<WorkOrdersViewModel>();
         services.AddTransient<LotsViewModel>();
         services.AddTransient<PopViewModel>();
@@ -24,7 +28,7 @@ public static class DependencyInjection
         services.AddSingleton<Func<IReadOnlyList<PageViewModel>>>(sp => () =>
         [
             sp.GetRequiredService<ItemsViewModel>(), sp.GetRequiredService<RoutesViewModel>(),
-            sp.GetRequiredService<BomViewModel>(),
+            sp.GetRequiredService<BomViewModel>(), sp.GetRequiredService<MaterialsViewModel>(),
             sp.GetRequiredService<WorkOrdersViewModel>(), sp.GetRequiredService<LotsViewModel>(),
             sp.GetRequiredService<PopViewModel>(), sp.GetRequiredService<DashboardViewModel>(),
         ]);

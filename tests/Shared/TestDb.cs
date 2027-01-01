@@ -53,7 +53,18 @@ public sealed class TestDb : IDisposable
             command.ExecuteNonQuery();
             return;
         }
-        SqliteConnection.ClearAllPools();
-        foreach (var f in Directory.GetFiles(Path.GetTempPath(), _name + "*")) File.Delete(f);
+        for (var attempt = 1; ; attempt++)
+        {
+            SqliteConnection.ClearAllPools();
+            try
+            {
+                foreach (var f in Directory.GetFiles(Path.GetTempPath(), _name + "*")) File.Delete(f);
+                return;
+            }
+            catch (IOException) when (attempt < 40)
+            {
+                Thread.Sleep(50);   // 답은 받았지만 서버가 아직 DB 연결을 닫는 중일 수 있다
+            }
+        }
     }
 }

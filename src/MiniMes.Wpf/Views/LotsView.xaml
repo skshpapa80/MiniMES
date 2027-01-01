@@ -12,6 +12,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <DataGrid ItemsSource="{Binding Lots}" SelectedItem="{Binding Selected}"
@@ -27,8 +28,19 @@
                 </DataGrid.Columns>
             </DataGrid>
 
-            <TextBlock Grid.Row="1" Text="공정 이력" FontSize="17" FontWeight="Bold" Margin="0,18,0,10" />
-            <DataGrid Grid.Row="2" ItemsSource="{Binding Selected.Histories}"
+            <Border Grid.Row="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8"
+                    Padding="16,12" Margin="0,12,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="재발행 사유" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBox Text="{Binding LabelReason, UpdateSourceTrigger=PropertyChanged}" Width="260" MaxLength="100"
+                             AutomationProperties.AutomationId="LabelReason" />
+                    <Button Content="고른 Lot 라벨 인쇄" Command="{Binding LabelCommand}" Style="{StaticResource Action}" Margin="12,0,0,0"
+                            AutomationProperties.AutomationId="PrintLabel" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Grid.Row="2" Text="공정 이력" FontSize="17" FontWeight="Bold" Margin="0,18,0,10" />
+            <DataGrid Grid.Row="3" ItemsSource="{Binding Selected.Histories}"
                       AutomationProperties.AutomationId="HistoryGrid">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="순서" Binding="{Binding OpSeq}" Width="70" />

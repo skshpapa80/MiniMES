@@ -8,6 +8,7 @@ using MiniMes.Core.Calendar;
 using MiniMes.Core.Materials;
 using MiniMes.Core.Quality;
 using MiniMes.Core.Items;
+using MiniMes.Core.Labels;
 using MiniMes.Core.Routes;
 using MiniMes.Core.Services;
 
@@ -130,11 +131,19 @@ public class MesApiClient(HttpClient http, ApiSession? session = null)
         GetAsync<IReadOnlyList<MaterialLotDto>>("api/materials"
             + (string.IsNullOrWhiteSpace(itemCode) ? "" : $"?item={Uri.EscapeDataString(itemCode.Trim())}"));
 
-    public Task<MaterialLotDto> ReceiveMaterialAsync(string itemCode, int qty, string? supplierLot) =>
-        PostAsync<MaterialLotDto>("api/materials", new ReceiveMaterialRequest(itemCode, qty, supplierLot));
+    public Task<MaterialLotDto> ReceiveMaterialAsync(string itemCode, int qty, string? supplierLot, DateOnly? receivedOn = null) =>
+        PostAsync<MaterialLotDto>("api/materials", new ReceiveMaterialRequest(itemCode, qty, supplierLot, receivedOn));
 
     public Task<MaterialTraceDto> TraceMaterialAsync(string materialLotId) =>
         GetAsync<MaterialTraceDto>($"api/materials/{Uri.EscapeDataString(materialLotId.Trim())}/trace");
+
+    // 라벨 (EP20)
+    public Task<IReadOnlyList<Label>> GetLabelsAsync(params IEnumerable<string> codes) =>
+        GetAsync<IReadOnlyList<Label>>("api/labels?" + string.Join("&", codes.Select(x => "code=" + Uri.EscapeDataString(x))));
+
+    /// <summary>발행을 기록하고 인쇄할 내용을 받는다.</summary>
+    public Task<IReadOnlyList<Label>> IssueLabelsAsync(IReadOnlyList<string> codes, string? reason = null) =>
+        PostAsync<IReadOnlyList<Label>>("api/labels", new IssueLabelsRequest(codes, reason));
 
     // 현황판 (EP15)
     public Task<BoardData> GetBoardAsync() => GetAsync<BoardData>("api/board");

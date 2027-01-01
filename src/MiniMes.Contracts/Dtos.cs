@@ -26,7 +26,8 @@ public record LotDto(
 public record LotInfoDto(LotDto Lot, Item Product, RouteStep? Current, RouteStep? Next, IReadOnlyList<MaterialNeed> Needs);
 
 public record MaterialLotDto(
-    string MaterialLotId, string ItemCode, string? SupplierLot, int ReceivedQty, int RemainingQty, DateTime ReceivedAt);
+    string MaterialLotId, string ItemCode, string? SupplierLot, int ReceivedQty, int RemainingQty,
+    DateOnly ReceivedOn, DateTime ReceivedAt);
 
 /// <summary>원자재 Lot 과, 그 Lot 이 들어간 제품 Lot 목록 (정방향 추적)</summary>
 public record MaterialTraceDto(MaterialLotDto Material, IReadOnlyList<MaterialUsage> Usages);
@@ -58,7 +59,11 @@ public record RegisterBomRequest(int OpSeq, string ChildCode, int QtyPer);
 /// <summary>SeenQtyPer = 사용자가 화면에서 보고 있던 수량</summary>
 public record ChangeBomRequest(int OpSeq, string ChildCode, int SeenQtyPer, int QtyPer);
 
-public record ReceiveMaterialRequest(string ItemCode, int Qty, string? SupplierLot);
+/// <summary>ReceivedOn 이 null 이면 오늘</summary>
+public record ReceiveMaterialRequest(string ItemCode, int Qty, string? SupplierLot, DateOnly? ReceivedOn = null);
+
+/// <summary>Reason = 이미 발행한 라벨을 다시 발행하는 사유</summary>
+public record IssueLabelsRequest(IReadOnlyList<string> Codes, string? Reason);
 
 /// <summary>불량은 코드별 수량. 불량이 없으면 빈 목록.</summary>
 public record TrackOutRequest(IReadOnlyList<DefectCount> Defects);

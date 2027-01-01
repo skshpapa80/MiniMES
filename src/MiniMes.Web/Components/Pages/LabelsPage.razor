@@ -1,0 +1,78 @@
+@page "/labels"
+@attribute [Authorize]
+@inherits MesPage
+@inject IJSRuntime JS
+<PageTitle>라벨 발행 - Mini-MES</PageTitle>
+
+<div class="no-print">
+    <h1>라벨 발행</h1>
+    <form class="scan" @onsubmit="AddAsync">
+        <input id="label-code" @bind="_code" placeholder="제품 Lot 또는 원자재 Lot 번호" autocomplete="off" />
+        <button id="add" disabled="@Busy">추가</button>
+    </form>
+    @if (_labels.Count > 0)
+    {
+        <div class="actions">
+            @if (Again)
+            {
+                <label>재발행 사유 * <input id="reason" maxlength="@LabelIssue.MaxReason" @bind="_reason" @bind:event="oninput" placeholder="예) 라벨이 찢어짐" /></label>
+            }
+            <button id="issue" disabled="@(Busy || Again && string.IsNullOrWhiteSpace(_reason))" @onclick="IssueAsync">@(_labels.Count)장 발행하고 인쇄</button>
+            <button id="clear" disabled="@Busy" @onclick="() => _labels = []">비우기</button>
+        </div>
+        @if (Again)
+        {
+            <p class="muted">이미 발행한 라벨: @string.Join(", ", _labels.Where(x => x.Issued > 0).Select(x => $"{x.Code} ({x.Issued}회)")). 옛 라벨은 떼어 버리세요.</p>
+        }
+    }
+    <p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
+</div>
+
+<div class="labels">
+    @foreach (var label in _labels)
+    {
+        <LabelCard @key="label.Code" Item="label" />
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "code")] private string[]? Codes { get; set; }
+
+    private IReadOnlyList<Label> _labels = [];
+    private string _code = "", _reason = "";
+    private bool _print;
+    private bool Again => _labels.Any(x => x.Issued > 0);
+
+    protected override async Task LoadAsync()
+    {
+        if (Codes is { Length: > 0 }) _labels = await Api.GetLabelsAsync(Codes);
+    }
+
+    private Task AddAsync() => RunAsync(async () =>
+    {
+        if (string.IsNullOrWhiteSpace(_code)) return;
+        _labels = await Api.GetLabelsAsync([.. _labels.Select(x => x.Code), _code]);
+        _code = "";
+        Show("");
+    });
+
+    /// <summary>먼저 기록하고 나서 인쇄 창을 연다. 브라우저는 실제로 인쇄했는지 알려 주지 않는다.</summary>
+    private Task IssueAsync() => RunAsync(async () =>
+    {
+        var codes = _labels.Select(x => x.Code).ToList();
+        if (await TryAsync(async () => _labels = await Api.IssueLabelsAsync(codes, _reason)))
+        {
+            _reason = "";
+            _print = true;
+            Show($"{codes.Count}장을 발행했습니다. 인쇄 창에서 취소해도 발행 기록은 남습니다.");
+        }
+        else await TryAsync(async () => _labels = await Api.GetLabelsAsync(codes));   // 다른 단말이 먼저 발행했을 수 있다
+    });
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_print) return;
+        _print = false;
+        await JS.InvokeVoidAsync("printSoon");   // 라벨이 화면에 그려진 뒤에 연다
+    }
+}

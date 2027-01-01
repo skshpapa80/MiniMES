@@ -32,7 +32,8 @@ internal class MaterialLotConfiguration : IEntityTypeConfiguration<MaterialLot>
         b.Property(x => x.ItemCode).HasColumnName("ITEM_CD").HasMaxLength(30);
         b.Property(x => x.SupplierLot).HasColumnName("SUPPLIER_LOT").HasMaxLength(50);
         b.Property(x => x.ReceivedQty).HasColumnName("RECEIVED_QTY");
-        b.Property(x => x.ReceivedAt).HasColumnName("RECEIVED_DT");
+        b.Property(x => x.ReceivedOn).HasColumnName("RECEIVED_DATE");   // 입고일 (EP20)
+        b.Property(x => x.ReceivedAt).HasColumnName("RECEIVED_DT");     // 등록 시각
         b.Property(x => x.RemainingQty).HasColumnName("REMAIN_QTY")
             .IsConcurrencyToken();   // 두 라인이 같은 원자재 Lot 을 동시에 써도 잔량이 맞도록
 

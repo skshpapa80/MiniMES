@@ -421,6 +421,40 @@ namespace MiniMes.Infrastructure.Persistence.SqlServer.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MiniMes.Core.Labels.LabelIssue", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("LABEL_CD")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("IssueNo")
+                        .HasColumnType("int")
+                        .HasColumnName("ISSUE_NO");
+
+                    b.Property<DateTime>("IssuedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("ISSUED_DT");
+
+                    b.Property<string>("IssuedBy")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("ISSUED_BY")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("REASON")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("Code", "IssueNo");
+
+                    b.ToTable("TB_LABEL_ISSUE", (string)null);
+                });
+
             modelBuilder.Entity("MiniMes.Core.Lots.Lot", b =>
                 {
                     b.Property<string>("LotId")
@@ -558,6 +592,7 @@ namespace MiniMes.Infrastructure.Persistence.SqlServer.Migrations
                         .UseCollation("Latin1_General_100_BIN2");
 
                     b.Property<int>("QtyPer")
+                        .IsConcurrencyToken()
                         .HasColumnType("int")
                         .HasColumnName("QTY_PER");
 
@@ -634,6 +669,10 @@ namespace MiniMes.Infrastructure.Persistence.SqlServer.Migrations
                     b.Property<DateTime>("ReceivedAt")
                         .HasColumnType("datetime2")
                         .HasColumnName("RECEIVED_DT");
+
+                    b.Property<DateOnly>("ReceivedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("RECEIVED_DATE");
 
                     b.Property<int>("ReceivedQty")
                         .HasColumnType("int")

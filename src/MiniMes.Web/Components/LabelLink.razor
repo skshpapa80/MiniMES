@@ -1,0 +1,15 @@
+@* 목록에서 고른 Lot 의 라벨 화면으로 간다. (EP20) *@
+<p>
+    @if (Codes.Count == 0)
+    {
+        <span class="muted">라벨을 뽑을 Lot 을 고르세요.</span>
+    }
+    else
+    {
+        <a id="to-labels" class="button" href="labels?@string.Join("&", Codes.Order().Select(x => "code=" + Uri.EscapeDataString(x)))">라벨 발행 (@Codes.Count)</a>
+    }
+</p>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyCollection<string> Codes { get; set; } = [];
+}

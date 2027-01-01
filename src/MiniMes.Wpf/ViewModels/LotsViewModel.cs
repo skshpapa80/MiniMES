@@ -3,6 +3,7 @@ using MiniMes.ApiClient;
 using System.Collections.ObjectModel;
 using MiniMes.Core.Common;
 using MiniMes.Core.Materials;
+using MiniMes.Wpf.Labels;
 using MiniMes.Wpf.Mvvm;
 
 namespace MiniMes.Wpf.ViewModels;
@@ -10,24 +11,28 @@ namespace MiniMes.Wpf.ViewModels;
 public class LotsViewModel : PageViewModel
 {
     private readonly MesApiClient _api;
+    private readonly LabelIssuer _labels;
     private WorkOrderDto? _targetOrder;
     private LotDto? _selected;
-    private string _lineCode = "A", _qty = "", _forecastNote = "";
+    private string _lineCode = "A", _qty = "", _forecastNote = "", _labelReason = "";
     private int _request;
 
-    public LotsViewModel(MesApiClient api)
+    public LotsViewModel(MesApiClient api, LabelIssuer labels)
     {
-        _api = api;
+        (_api, _labels) = (api, labels);
+        LabelCommand = new AsyncCommand(LabelAsync, () => Selected != null);
         CreateCommand = new AsyncCommand(CreateAsync, () => _api.Session.IsManager && TargetOrder != null && !string.IsNullOrWhiteSpace(Qty));
     }
 
     public override string Title => "Lot 관리";
     public AsyncCommand CreateCommand { get; }
+    public AsyncCommand LabelCommand { get; }
     public ObservableCollection<WorkOrderDto> OpenOrders { get; } = [];
     public ObservableCollection<LotDto> Lots { get; } = [];
 
     public WorkOrderDto? TargetOrder { get => _targetOrder; set { if (Set(ref _targetOrder, value)) StartForecast(); } }
     public LotDto? Selected { get => _selected; set => Set(ref _selected, value); }
+    public string LabelReason { get => _labelReason; set => Set(ref _labelReason, value); }
     public string LineCode { get => _lineCode; set => Set(ref _lineCode, value); }
     public string Qty { get => _qty; set { if (Set(ref _qty, value)) StartForecast(); } }
 
@@ -58,6 +63,13 @@ public class LotsViewModel : PageViewModel
         ForecastNote = items.Count == 0 ? "BOM 이 없는 제품입니다. 원자재 기록 없이 투입됩니다."
             : items.Any(x => x.Short > 0) ? "Lot 은 만들 수 있지만, 투입하기 전에 입고해야 합니다." : "";
     }
+
+    private Task LabelAsync() => TryAsync(async () =>
+    {
+        if (await _labels.IssueAsync(Selected!.LotId, LabelReason) is not { } done) return;
+        LabelReason = "";
+        Show(done);
+    });
 
     public override Task LoadAsync() => ReloadAsync(Selected?.LotId);
 

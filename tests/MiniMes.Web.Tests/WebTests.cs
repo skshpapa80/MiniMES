@@ -535,6 +535,121 @@ public sealed class WebTests : BunitContext
         Assert.Empty(Render<MaterialsPage>().FindAll("#receive"));
     }
 
+    // ------------------------------------------------------------ 입고일과 라벨 (EP20)
+
+    [Fact]
+    public async Task 어제_받은_원자재를_입고일을_고쳐_등록한다()
+    {
+        var today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
+        var page = Render<MaterialsPage>();
+        page.WaitForElement("#recv-item option[value='RM-PCB']");
+        Assert.Equal($"{today:yyyy-MM-dd}", page.Find("#recv-date").GetAttribute("value"));
+        Assert.Equal($"{today:yyyy-MM-dd}", page.Find("#recv-date").GetAttribute("max"));
+        Do(page, "#recv-item", x => x.Change("RM-PCB"));
+        Do(page, "#recv-qty", x => x.Change("500"));
+        Do(page, "#recv-date", x => x.Change($"{today.AddDays(-1):yyyy-MM-dd}"));
+        Do(page, "#receive", x => x.Click());
+        Wait(page, "#message", $"입고일 {today.AddDays(-1):yyyy-MM-dd}");
+        Wait(page, "#materials tbody tr", $"{today.AddDays(-1):yyyy-MM-dd}");
+
+        Assert.Equal($"{today:yyyy-MM-dd}", page.Find("#recv-date").GetAttribute("value"));   // 다음 입고는 다시 오늘부터
+
+        // 입고한 Lot 이 골라져 있어 바로 라벨로 간다
+        var lot = Assert.Single(await _api.GetMaterialLotsAsync());
+        Assert.Equal("labels?code=" + lot.MaterialLotId, page.Find("#to-labels").GetAttribute("href"));
+        Do(page, "#materials input[type=checkbox]", x => x.Change(false));
+        Assert.Empty(page.FindAll("#to-labels"));
+    }
+
+    [Fact]
+    public async Task 자정을_넘긴_화면은_어제_날짜로_입고하지_않는다()
+    {
+        _clock.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("night", TimeSpan.FromHours(13), "night", "night"));   // 지금은 밤 10시
+        var page = Render<MaterialsPage>();
+        page.WaitForElement("#recv-item option[value='RM-PCB']");
+        Do(page, "#recv-item", x => x.Change("RM-PCB"));
+        Do(page, "#recv-qty", x => x.Change("500"));
+        _clock.Advance(TimeSpan.FromHours(3));
+        Do(page, "#receive", x => x.Click());
+        Wait(page, "#message", "날짜가 바뀌었습니다");
+        Assert.Empty(await _api.GetMaterialLotsAsync());
+
+        Do(page, "#receive", x => x.Click());
+        Wait(page, "#message", "입고했습니다");
+        Assert.Equal(DateOnly.FromDateTime(_clock.GetLocalNow().DateTime), (await _api.GetMaterialLotsAsync()).Single().ReceivedOn);
+    }
+
+    private IRenderedComponent<LabelsPage> OpenLabels(params string[] codes)
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("labels?" + string.Join("&", codes.Select(x => "code=" + x)));
+        return Render<LabelsPage>();
+    }
+
+    [Fact]
+    public async Task 라벨을_발행하면_기록한_뒤_인쇄_창을_연다()
+    {
+        var print = JSInterop.SetupVoid("printSoon").SetVoidResult();
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 20);
+        var pcb = await _api.ReceiveMaterialAsync("RM-PCB", 100, "<b>SUP</b>");
+
+        var page = OpenLabels(lot.LotId);
+        page.WaitForElement(".label");
+        Do(page, "#label-code", x => x.Change(pcb.MaterialLotId));
+        Do(page, "form", x => x.Submit());
+        page.WaitForAssertion(() => Assert.Equal([lot.LotId, pcb.MaterialLotId], page.FindAll(".label strong").Select(x => x.TextContent)), TimeSpan.FromSeconds(5));
+        Assert.Contains("<b>SUP</b>", page.FindAll(".label")[1].TextContent);
+        Assert.Empty(page.FindAll("#reason, .label em"));
+        Assert.Empty(print.Invocations);
+
+        Do(page, "#issue", x => x.Click());
+        Wait(page, "#message", "2장을 발행했습니다");
+        page.WaitForAssertion(() => Assert.Single(print.Invocations));
+        Assert.Empty(page.FindAll(".label em"));   // 첫 발행에는 재발행 표시가 없다
+
+        // 다시 뽑으려면 사유가 있어야 한다
+        Assert.True(page.Find("#issue").HasAttribute("disabled"));
+        Do(page, "#reason", x => x.Input("찢어짐"));
+        Do(page, "#issue", x => x.Click());
+        page.WaitForAssertion(() => Assert.Equal(["재발행 2", "재발행 2"], page.FindAll(".label em").Select(x => x.TextContent)), TimeSpan.FromSeconds(5));
+        page.WaitForAssertion(() => Assert.Equal(2, print.Invocations.Count));
+    }
+
+    [Fact]
+    public async Task 다른_단말이_먼저_발행했으면_인쇄하지_않고_사유를_묻는다()
+    {
+        var print = JSInterop.SetupVoid("printSoon").SetVoidResult();
+        var pcb = await _api.ReceiveMaterialAsync("RM-PCB", 100, null);
+        var page = OpenLabels(pcb.MaterialLotId);
+        page.WaitForElement(".label");
+        await _api.IssueLabelsAsync([pcb.MaterialLotId]);
+
+        Do(page, "#issue", x => x.Click());
+        Wait(page, "#message", "이미 발행한 라벨");
+        page.WaitForElement("#reason", TimeSpan.FromSeconds(5));
+        Assert.Empty(print.Invocations);
+    }
+
+    [Fact]
+    public void QR을_다시_읽으면_같은_번호가_나온다() =>
+        Assert.All(Enumerable.Range(1, 50).SelectMany(i => new[] { $"M270101-{i:D4}", $"L270101-ABC-{i:D4}" }), code => Assert.Equal(code, ReadQr(code)));
+
+    private static string? ReadQr(string code)
+    {
+        var (data, size) = QrPath.Create(code);
+        Assert.Equal(29, size);   // 가장 작은 QR(21칸) + 여백
+        const int scale = 8;
+        var pixels = Enumerable.Repeat((byte)255, size * size * scale * scale).ToArray();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(data, @"M(\d+),(\d+)h(\d+)v1h-\3z"))
+        {
+            var (x, y, w) = (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value));
+            for (var py = y * scale; py < (y + 1) * scale; py++)
+                for (var px = x * scale; px < (x + w) * scale; px++) pixels[py * size * scale + px] = 0;
+        }
+        var image = new ZXing.RGBLuminanceSource(pixels, size * scale, size * scale, ZXing.RGBLuminanceSource.BitmapFormat.Gray8);
+        return new ZXing.QrCode.QRCodeReader().decode(new ZXing.BinaryBitmap(new ZXing.Common.HybridBinarizer(image)))?.Text;
+    }
+
     // ------------------------------------------------------------ 품목 · BOM 관리와 예상 수량 (EP19)
 
     private IRenderedComponent<BomPage> OpenBom()

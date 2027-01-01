@@ -13,6 +13,12 @@ public static class Display
     public static string Percent(double? value, int digits = 0) =>
         value is { } v ? (v * 100).ToString("F" + digits) + "%" : "-";
 
+    /// <summary>목록에서 고르거나 푼다.</summary>
+    public static void Toggle(this HashSet<string> picked, string code)
+    {
+        if (!picked.Remove(code)) picked.Add(code);
+    }
+
     public static string Time(DateTime? value) => value?.ToString("MM-dd HH:mm:ss") ?? "";
 
     public static string Text(this ItemType type) => type switch
@@ -99,6 +105,8 @@ public static class Display
         AuditAction.EquipmentDisabled => "설비 차단",
         AuditAction.BomChanged => "BOM 변경",
         AuditAction.BomRemoved => "BOM 삭제",
+        AuditAction.LabelIssued => "라벨 발행",
+        AuditAction.LabelReissued => "라벨 재발행",
         _ => action.ToString(),
     };
 }

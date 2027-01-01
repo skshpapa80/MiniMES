@@ -386,6 +386,37 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MiniMes.Core.Labels.LabelIssue", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("LABEL_CD");
+
+                    b.Property<int>("IssueNo")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("ISSUE_NO");
+
+                    b.Property<DateTime>("IssuedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ISSUED_DT");
+
+                    b.Property<string>("IssuedBy")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ISSUED_BY");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("REASON");
+
+                    b.HasKey("Code", "IssueNo");
+
+                    b.ToTable("TB_LABEL_ISSUE", (string)null);
+                });
+
             modelBuilder.Entity("MiniMes.Core.Lots.Lot", b =>
                 {
                     b.Property<string>("LotId")
@@ -510,6 +541,7 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
                         .HasColumnName("CHILD_ITEM_CD");
 
                     b.Property<int>("QtyPer")
+                        .IsConcurrencyToken()
                         .HasColumnType("INTEGER")
                         .HasColumnName("QTY_PER");
 
@@ -579,6 +611,10 @@ namespace MiniMes.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("ReceivedAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("RECEIVED_DT");
+
+                    b.Property<DateOnly>("ReceivedOn")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("RECEIVED_DATE");
 
                     b.Property<int>("ReceivedQty")
                         .HasColumnType("INTEGER")

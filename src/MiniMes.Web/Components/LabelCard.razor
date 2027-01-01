@@ -1,0 +1,21 @@
+@* 라벨 한 장. 웹 화면의 크기가 아니라 종이의 크기(80×50mm)로 그린다. (EP20) *@
+<article class="label">
+    <svg viewBox="0 0 @_qr.Size @_qr.Size" role="img" aria-label="QR @Item.Code"><path d="@_qr.Data" /></svg>
+    <div>
+        <strong>@Item.Code</strong>
+        <span class="name">@Item.ItemName</span>
+        <span>@Item.Kind @Item.ItemCode</span>
+        @foreach (var f in Item.Fields)
+        {
+            <span>@f.Name <b>@f.Value</b></span>
+        }
+        @if (Item.IsReissue) { <em>재발행 @Item.Issued</em> }
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public Label Item { get; set; } = null!;
+    private (string Data, int Size) _qr;
+
+    protected override void OnParametersSet() => _qr = QrPath.Create(Item.Code);
+}

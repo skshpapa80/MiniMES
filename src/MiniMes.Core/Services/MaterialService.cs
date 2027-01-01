@@ -91,7 +91,7 @@ public class MaterialService(
         materials.ListAsync(string.IsNullOrWhiteSpace(itemCode) ? null : itemCode.Trim().ToUpperInvariant());
 
     /// <summary>원자재 입고 — 새 원자재 Lot 번호를 붙인다.</summary>
-    public async Task<MaterialLot> ReceiveAsync(string itemCode, int qty, string? supplierLot)
+    public async Task<MaterialLot> ReceiveAsync(string itemCode, int qty, string? supplierLot, DateOnly? receivedOn = null)
     {
         var item = await items.FindAsync(itemCode.Trim().ToUpperInvariant())
                    ?? throw new DomainException($"없는 품목입니다: {itemCode}");
@@ -102,9 +102,10 @@ public class MaterialService(
 
         var now = clock.GetLocalNow().DateTime;
         var lot = MaterialLot.Receive(
-            $"M{now:yyMMdd}-{await materials.NextSequenceAsync(now):D4}", item.ItemCode, qty, supplier, now);
+            $"M{now:yyMMdd}-{await materials.NextSequenceAsync(now):D4}", item.ItemCode, qty, supplier, now, receivedOn);
         await materials.AddAsync(lot);
-        await audit.WriteAsync(AuditAction.MaterialReceived, lot.MaterialLotId, $"{item.ItemCode} × {qty}, 공급사 Lot {supplier ?? "-"}");
+        await audit.WriteAsync(AuditAction.MaterialReceived, lot.MaterialLotId,
+            $"{item.ItemCode} × {qty}, 입고일 {lot.ReceivedOn:yyyy-MM-dd}, 공급사 Lot {supplier ?? "-"}");
         await unitOfWork.SaveChangesAsync();
         return lot;
     }

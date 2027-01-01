@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using MiniMes.Core.Abstractions;
 using MiniMes.Core.Calendar;
 using MiniMes.Core.Items;
+using MiniMes.Core.Labels;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
 using MiniMes.Core.Quality;
@@ -147,6 +148,14 @@ public class EfMaterialLotRepository(MesDbContext db) : IMaterialLotRepository
     }
 
     public async Task AddAsync(MaterialLot lot, CancellationToken ct = default) => await db.MaterialLots.AddAsync(lot, ct);
+}
+
+public class EfLabelRepository(MesDbContext db) : ILabelRepository
+{
+    public Task<int> CountAsync(string code, CancellationToken ct = default) =>
+        db.LabelIssues.CountAsync(x => x.Code == code, ct);
+
+    public async Task AddAsync(LabelIssue issue, CancellationToken ct = default) => await db.LabelIssues.AddAsync(issue, ct);
 }
 
 public class EfDefectCodeRepository(MesDbContext db) : IDefectCodeRepository

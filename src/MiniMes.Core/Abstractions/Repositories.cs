@@ -2,6 +2,7 @@ using MiniMes.Core.Audit;
 using MiniMes.Core.Calendar;
 using MiniMes.Core.Equipments;
 using MiniMes.Core.Items;
+using MiniMes.Core.Labels;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
 using MiniMes.Core.Quality;
@@ -68,6 +69,13 @@ public interface IMaterialLotRepository
     Task<IReadOnlyDictionary<string, long>> GetStockAsync(CancellationToken ct = default);
     Task<int> NextSequenceAsync(DateTime date, CancellationToken ct = default);
     Task AddAsync(MaterialLot lot, CancellationToken ct = default);
+}
+
+public interface ILabelRepository
+{
+    /// <summary>이 번호의 라벨을 지금까지 발행한 횟수</summary>
+    Task<int> CountAsync(string code, CancellationToken ct = default);
+    Task AddAsync(LabelIssue issue, CancellationToken ct = default);
 }
 
 public interface IDefectCodeRepository

@@ -1,0 +1,58 @@
+<v:PageView x:Class="MiniMes.Wpf.Views.MaterialsView"
+            xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:v="clr-namespace:MiniMes.Wpf.Views">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="270" />
+        </Grid.ColumnDefinitions>
+
+        <DockPanel Margin="0,0,24,0">
+            <Border DockPanel.Dock="Bottom" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8"
+                    Padding="16,12" Margin="0,12,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="재발행 사유" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBox Text="{Binding LabelReason, UpdateSourceTrigger=PropertyChanged}" Width="260" MaxLength="100"
+                             AutomationProperties.AutomationId="LabelReason" />
+                    <Button Content="고른 Lot 라벨 인쇄" Command="{Binding LabelCommand}" Style="{StaticResource Action}" Margin="12,0,0,0"
+                            AutomationProperties.AutomationId="PrintLabel" />
+                </StackPanel>
+            </Border>
+            <DataGrid ItemsSource="{Binding Lots}" SelectedItem="{Binding Selected}" AutomationProperties.AutomationId="MaterialGrid">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="원자재 Lot" Binding="{Binding MaterialLotId}" Width="*" />
+                    <DataGridTextColumn Header="품목" Binding="{Binding ItemCode}" Width="100" />
+                    <DataGridTextColumn Header="공급사 Lot" Binding="{Binding SupplierLot, TargetNullValue='-'}" Width="110" />
+                    <DataGridTextColumn Header="입고" Binding="{Binding ReceivedQty}" Width="70" />
+                    <DataGridTextColumn Header="잔량" Binding="{Binding RemainingQty}" Width="70" />
+                    <DataGridTextColumn Header="입고일" Binding="{Binding ReceivedOn, StringFormat='yyyy-MM-dd'}" Width="110" />
+                    <DataGridTextColumn Header="등록 시각" Binding="{Binding ReceivedAt, StringFormat='MM-dd HH:mm'}" Width="110" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+
+        <Border Grid.Column="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="1"
+                CornerRadius="8" Padding="20,16">
+            <StackPanel>
+                <TextBlock Text="원자재 입고" FontSize="17" FontWeight="Bold" />
+                <TextBlock Text="원자재 품목 *" Style="{StaticResource Label}" />
+                <ComboBox ItemsSource="{Binding Materials}" SelectedItem="{Binding Material}" DisplayMemberPath="ItemCode"
+                          AutomationProperties.AutomationId="Material" />
+                <TextBlock Text="수량 *" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding Qty, UpdateSourceTrigger=PropertyChanged}" MaxLength="7"
+                         AutomationProperties.AutomationId="Qty" />
+                <TextBlock Text="입고일 *" Style="{StaticResource Label}" />
+                <DatePicker SelectedDate="{Binding ReceivedOn}" DisplayDateEnd="{Binding Today, Mode=OneWay}" Padding="6,5"
+                            AutomationProperties.AutomationId="ReceivedOn" />
+                <TextBlock Text="공급사 Lot" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding SupplierLot, UpdateSourceTrigger=PropertyChanged}" MaxLength="50"
+                         AutomationProperties.AutomationId="SupplierLot" />
+                <Button Content="입고" Command="{Binding ReceiveCommand}" Style="{StaticResource Primary}"
+                        AutomationProperties.AutomationId="Receive" />
+                <TextBlock Text="{Binding Message}" Style="{StaticResource Message}"
+                           AutomationProperties.AutomationId="Message" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</v:PageView>

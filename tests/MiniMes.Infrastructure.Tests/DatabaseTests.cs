@@ -1,6 +1,8 @@
 using Microsoft.Data.Sqlite;
 using MiniMes.Core.Quality;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using MiniMes.Core.Abstractions;
 using MiniMes.Core.Items;
@@ -55,6 +57,24 @@ public sealed class DatabaseTests : IDisposable
         using var db = NewDb();
         Assert.False(db.Database.HasPendingModelChanges());
     }
+
+    [Fact]
+    public async Task 전부터_있던_원자재의_입고일은_등록한_날로_채운다()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new MesDbContext(new DbContextOptionsBuilder<MesDbContext>().UseSqlite(connection).Options);
+        await db.GetService<IMigrator>().MigrateAsync("AddEquipment");   // 시즌 2 마지막 DB
+        await db.Database.ExecuteSqlRawAsync(MaterialLotRow);
+
+        await db.Database.MigrateAsync();
+
+        var lot = await db.MaterialLots.SingleAsync();
+        Assert.Equal((new DateOnly(2026, 12, 21), new DateTime(2026, 12, 21, 23, 59, 59), 60), (lot.ReceivedOn, lot.ReceivedAt, lot.RemainingQty));
+    }
+
+    internal const string MaterialLotRow = "INSERT INTO TB_MATERIAL_LOT (MAT_LOT_ID, ITEM_CD, RECEIVED_QTY, RECEIVED_DT, REMAIN_QTY) "
+        + "VALUES ('M261221-0001', 'RM-PCB', 100, '2026-12-21 23:59:59', 60)";
 
     [Fact]
     public async Task 새_품목을_저장하고_다시_읽는다()

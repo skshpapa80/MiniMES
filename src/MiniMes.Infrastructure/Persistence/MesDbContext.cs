@@ -3,6 +3,7 @@ using MiniMes.Core.Audit;
 using MiniMes.Core.Calendar;
 using MiniMes.Core.Equipments;
 using MiniMes.Core.Items;
+using MiniMes.Core.Labels;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
 using MiniMes.Core.Quality;
@@ -26,6 +27,7 @@ public class MesDbContext : DbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<BomLine> BomLines => Set<BomLine>();
     public DbSet<MaterialLot> MaterialLots => Set<MaterialLot>();
+    public DbSet<LabelIssue> LabelIssues => Set<LabelIssue>();
     public DbSet<DefectCode> DefectCodes => Set<DefectCode>();
     public DbSet<WorkPattern> WorkPatterns => Set<WorkPattern>();
     public DbSet<WorkBreak> WorkBreaks => Set<WorkBreak>();
