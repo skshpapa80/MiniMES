@@ -57,6 +57,31 @@
                 <TextBlock Text="수량 *" Style="{StaticResource Label}" />
                 <TextBox Text="{Binding Qty, UpdateSourceTrigger=PropertyChanged}" MaxLength="7"
                          AutomationProperties.AutomationId="Qty" />
+                <!-- 예상 원자재 (EP19) -->
+                <ItemsControl ItemsSource="{Binding Forecast}" Margin="0,10,0,0" AutomationProperties.AutomationId="Forecast">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border x:Name="Bd" BorderBrush="#DC2626" BorderThickness="4,0,0,0" Padding="10,2" Margin="0,4">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding ItemCode}" FontWeight="Bold" />
+                                    <TextBlock Foreground="#475569">
+                                        <Run Text="필요" /> <Run Text="{Binding Need, Mode=OneWay, StringFormat=N0}" />
+                                        <Run Text="· 사용 가능" /> <Run Text="{Binding Available, Mode=OneWay, StringFormat=N0}" />
+                                    </TextBlock>
+                                    <TextBlock x:Name="Short" Text="{Binding Short, StringFormat={}{0:N0}개 부족}" Foreground="#B91C1C" FontWeight="Bold" />
+                                </StackPanel>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Short}" Value="0">
+                                    <Setter TargetName="Short" Property="Visibility" Value="Collapsed" />
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#10B981" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding ForecastNote}" TextWrapping="Wrap" Foreground="#92400E"
+                           AutomationProperties.AutomationId="ForecastNote" />
                 <Button Content="생성" Command="{Binding CreateCommand}" Style="{StaticResource Primary}"
                         AutomationProperties.AutomationId="Create" />
                 <TextBlock Text="{Binding Message}" Style="{StaticResource Message}"

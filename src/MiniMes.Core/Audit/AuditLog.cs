@@ -26,6 +26,8 @@ public enum AuditAction
     EquipmentAdded,       // 설비 등록 (EP16)
     EquipmentKeyChanged,  // 설비 키 변경
     EquipmentDisabled,    // 설비 차단
+    BomChanged,           // BOM 수량 변경 (EP19)
+    BomRemoved,           // BOM 삭제
 }
 
 /// <summary>감사 로그 (TB_AUDIT_LOG) — 누가 · 언제 · 무엇을 했는지. 한 번 쓰면 바꾸지 않는다.</summary>

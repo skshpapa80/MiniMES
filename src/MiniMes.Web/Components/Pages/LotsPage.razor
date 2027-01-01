@@ -36,7 +36,7 @@
     <aside>
         <h2>Lot 생성</h2>
         <label>진행 중인 작업지시 *
-            <select id="order" @bind="_orderNo">
+            <select id="order" @bind="_orderNo" @bind:after="ForecastAsync">
                 <option value=""></option>
                 @foreach (var order in _orders)
                 {
@@ -45,7 +45,8 @@
             </select>
         </label>
         <label>라인 코드 * <input id="line" maxlength="3" @bind="_line" /></label>
-        <label>수량 * <input id="qty" type="number" min="1" @bind="_qty" /></label>
+        <label>수량 * <input id="qty" type="number" min="1" @bind="_qty" @bind:event="oninput" @bind:after="ForecastAsync" /></label>
+        <ForecastList Items="_forecast" />
         <button id="create" class="primary" disabled="@(Busy || _orderNo == "" || _qty == null)" @onclick="CreateAsync">생성</button>
     </aside>
     }
@@ -58,6 +59,8 @@
     private LotDto? Selected => _lots.FirstOrDefault(x => x.LotId == _selectedId);
     private string _orderNo = "", _line = "A";
     private int? _qty;
+    private IReadOnlyList<MaterialForecast>? _forecast;
+    private int _request;
 
     protected override async Task LoadAsync()
     {
@@ -66,10 +69,24 @@
         if (_orders.All(x => x.OrderNo != _orderNo)) _orderNo = "";
     }
 
+    /// <summary>작업지시와 수량을 입력하는 동안 예상 원자재를 계산한다. 늦게 온 답은 버린다.</summary>
+    private async Task ForecastAsync()
+    {
+        var request = ++_request;
+        _forecast = null;
+        if (_orders.FirstOrDefault(x => x.OrderNo == _orderNo) is not { } order || _qty is not > 0) return;
+        await TryAsync(async () =>
+        {
+            var forecast = await Api.ForecastAsync(order.ItemCode, _qty.Value);
+            if (request == _request) _forecast = forecast;
+        });
+    }
+
     private Task CreateAsync() => RunAsync(async () =>
     {
         var lot = await Api.CreateLotAsync(_orderNo, _line, _qty!.Value);
         _qty = null;
+        await ForecastAsync();   // 칸을 비웠으니 예상도 지운다
         _selectedId = lot.LotId;
         await ShowSavedAsync($"Lot을 만들었습니다: {lot.LotId}", LoadAsync);
     });

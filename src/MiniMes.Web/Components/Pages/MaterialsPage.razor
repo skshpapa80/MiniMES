@@ -67,37 +67,7 @@
         <label>공급사 Lot <input id="recv-supplier" maxlength="50" @bind="_supplier" /></label>
         <button id="receive" class="primary" disabled="@(Busy || _recvItem == "" || _recvQty == null)" @onclick="ReceiveAsync">입고</button>
 
-        <h2>BOM</h2>
-        <label>제품 *
-            <select id="bom-parent" @bind="_parent" @bind:after="LoadBomAsync">
-                <option value=""></option>
-                @foreach (var item in _items.Where(x => x.RouteCode != null))
-                {
-                    <option value="@item.ItemCode">@item.ItemCode @item.ItemName</option>
-                }
-            </select>
-        </label>
-        <table id="bom">
-            <thead><tr><th>공정</th><th>원자재</th><th>1개당</th></tr></thead>
-            <tbody>
-            @foreach (var b in _bom)
-            {
-                <tr><td>@b.OpSeq</td><td>@b.ChildCode</td><td>@b.QtyPer</td></tr>
-            }
-            </tbody>
-        </table>
-        <label>공정 * <input id="bom-op" type="number" @bind="_opSeq" /></label>
-        <label>원자재 *
-            <select id="bom-child" @bind="_child">
-                <option value=""></option>
-                @foreach (var item in _items.Where(x => x.ItemType == ItemType.Raw))
-                {
-                    <option value="@item.ItemCode">@item.ItemCode</option>
-                }
-            </select>
-        </label>
-        <label>1개당 수량 * <input id="bom-qty" type="number" min="1" @bind="_qtyPer" /></label>
-        <button id="add-bom" class="primary" disabled="@(Busy || _parent == "" || _child == "" || _opSeq == null || _qtyPer == null)" @onclick="AddBomAsync">BOM 추가</button>
+        <p class="muted">목록에 없는 원자재는 <a href="items">품목</a>에서, 공정에 넣을 원자재는 <a href="bom">BOM 관리</a>에서 먼저 등록하세요.</p>
     </aside>
     }
 </div>
@@ -107,10 +77,9 @@
 
     private IReadOnlyList<MaterialLotDto> _lots = [];
     private IReadOnlyList<Item> _items = [];
-    private IReadOnlyList<BomLine> _bom = [];
     private MaterialTraceDto? _trace;
-    private string _traceId = "", _recvItem = "", _supplier = "", _parent = "", _child = "";
-    private int? _recvQty, _opSeq, _qtyPer;
+    private string _traceId = "", _recvItem = "", _supplier = "";
+    private int? _recvQty;
 
     protected override async Task LoadAsync()
     {
@@ -141,15 +110,5 @@
         _supplier = "";
         await ShowSavedAsync($"입고했습니다: {lot.MaterialLotId} ({lot.ItemCode} {lot.ReceivedQty}개)",
             async () => _lots = await Api.GetMaterialLotsAsync());
-    });
-
-    private Task LoadBomAsync() => RunAsync(async () =>
-        _bom = _parent == "" ? [] : await Api.GetBomAsync(_parent));
-
-    private Task AddBomAsync() => RunAsync(async () =>
-    {
-        var line = await Api.RegisterBomLineAsync(_parent, _opSeq!.Value, _child, _qtyPer!.Value);
-        await ShowSavedAsync($"BOM 을 추가했습니다: {line.ParentCode} {line.OpSeq} 공정 {line.ChildCode} × {line.QtyPer}",
-            async () => _bom = await Api.GetBomAsync(_parent));
     });
 }

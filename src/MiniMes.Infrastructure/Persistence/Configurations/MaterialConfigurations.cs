@@ -14,7 +14,8 @@ internal class BomLineConfiguration : IEntityTypeConfiguration<BomLine>
         b.Property(x => x.ParentCode).HasColumnName("PARENT_ITEM_CD").HasMaxLength(30);
         b.Property(x => x.OpSeq).HasColumnName("OP_SEQ");
         b.Property(x => x.ChildCode).HasColumnName("CHILD_ITEM_CD").HasMaxLength(30);
-        b.Property(x => x.QtyPer).HasColumnName("QTY_PER");
+        b.Property(x => x.QtyPer).HasColumnName("QTY_PER")
+            .IsConcurrencyToken();   // 두 사람이 같은 줄을 동시에 고쳐도 한쪽만 저장되도록 (EP19)
 
         b.HasOne<Item>().WithMany().HasForeignKey(x => x.ParentCode).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Item>().WithMany().HasForeignKey(x => x.ChildCode).OnDelete(DeleteBehavior.Restrict);

@@ -1,0 +1,76 @@
+@page "/items"
+@attribute [Authorize]
+@inherits MesPage
+<PageTitle>품목 - Mini-MES</PageTitle>
+
+<h1>품목</h1>
+<div class="columns">
+    <section>
+        <div class="scroll">
+        <table id="items">
+            <thead><tr><th>품목 코드</th><th>품목명</th><th>유형</th><th>규격</th><th>단위</th><th>공정 루트</th></tr></thead>
+            <tbody>
+            @foreach (var item in _items)
+            {
+                <tr @key="item.ItemCode" class="@(item.ItemCode == _savedCode ? "selected" : "")">
+                    <td>@item.ItemCode</td><td>@item.ItemName</td><td>@item.ItemType.Text()</td>
+                    <td>@item.Spec</td><td>@item.Unit</td><td>@item.RouteCode</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+        <p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
+    </section>
+
+    @if (CanManage)
+    {
+    <aside>
+        <h2>품목 등록</h2>
+        <label>품목 코드 * <input id="code" maxlength="30" @bind="_code" /></label>
+        <label>품목명 * <input id="name" maxlength="100" @bind="_name" /></label>
+        <label>유형
+            <select id="type" @bind="_type">
+                @foreach (var type in Enum.GetValues<ItemType>())
+                {
+                    <option value="@type">@type.Text()</option>
+                }
+            </select>
+        </label>
+        <label>규격 <input id="spec" maxlength="200" @bind="_spec" /></label>
+        <label>단위 * <input id="unit" maxlength="10" @bind="_unit" /></label>
+        <label>공정 루트 (만드는 품목만)
+            <select id="route" @bind="_route">
+                <option value=""></option>
+                @foreach (var route in _routes)
+                {
+                    <option value="@route">@route</option>
+                }
+            </select>
+        </label>
+        <button id="save" class="primary" disabled="@(Busy || string.IsNullOrWhiteSpace(_code) || string.IsNullOrWhiteSpace(_name))" @onclick="SaveAsync">저장</button>
+    </aside>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<Item> _items = [];
+    private IReadOnlyList<string> _routes = [];
+    private string _code = "", _name = "", _spec = "", _unit = "EA", _route = "";
+    private ItemType _type = ItemType.Raw;
+    private string? _savedCode;
+
+    protected override async Task LoadAsync()
+    {
+        _items = await Api.GetItemsAsync();
+        _routes = await Api.GetRouteCodesAsync();
+    }
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        var item = await Api.RegisterItemAsync(_code, _name, _type, _spec, _unit, _route);
+        _code = _name = _spec = _route = "";
+        _savedCode = item.ItemCode;
+        await ShowSavedAsync($"저장했습니다: {item.ItemCode}", LoadAsync);
+    });
+}

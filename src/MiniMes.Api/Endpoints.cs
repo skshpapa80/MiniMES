@@ -69,6 +69,11 @@ public static class Endpoints
         app.MapGet("/api/items/{code}/bom", (string code, MaterialService s) => s.GetBomAsync(code));
         app.MapPost("/api/items/{code}/bom", (string code, RegisterBomRequest r, MaterialService s) =>
             s.RegisterBomLineAsync(code, r.OpSeq, r.ChildCode, r.QtyPer)).RequireAuthorization(Auth.ManagerOnly);
+        app.MapPost("/api/items/{code}/bom/change", (string code, ChangeBomRequest r, MaterialService s) =>
+            s.ChangeBomLineAsync(code, r.OpSeq, r.ChildCode, r.SeenQtyPer, r.QtyPer)).RequireAuthorization(Auth.ManagerOnly);
+        app.MapDelete("/api/items/{code}/bom", (string code, int opSeq, string child, int seen, MaterialService s) =>
+            s.RemoveBomLineAsync(code, opSeq, child, seen)).RequireAuthorization(Auth.ManagerOnly);
+        app.MapGet("/api/items/{code}/forecast", (string code, int qty, MaterialService s) => s.ForecastAsync(code, qty));
 
         var materials = app.MapGroup("/api/materials");
         materials.MapGet("/", async (string? item, MaterialService s) =>

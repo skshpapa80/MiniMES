@@ -141,7 +141,7 @@ public class LotService(
         IReadOnlyList<MaterialNeed> needs = next == null || lot.Status != LotStatus.Waiting
             ? []
             : (await boms.ListAsync(lot.ItemCode)).Where(x => x.OpSeq == next.OpSeq)
-                .Select(x => new MaterialNeed(x.ChildCode, x.QtyPer * lot.Qty)).ToList();
+                .Select(x => new MaterialNeed(x.ChildCode, (long)x.QtyPer * lot.Qty)).ToList();
         return new LotInfo(lot, item,
             lot.Status == LotStatus.Running ? steps.FirstOrDefault(x => x.OpSeq == lot.CurrentOpSeq) : null,
             next, needs);

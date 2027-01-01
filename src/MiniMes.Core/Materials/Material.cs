@@ -11,7 +11,7 @@ public class BomLine
     public required string ParentCode { get; init; }   // 만드는 품목 (완제품)
     public required int OpSeq { get; init; }           // 원자재를 넣는 공정
     public required string ChildCode { get; init; }    // 들어가는 원자재
-    public required int QtyPer { get; init; }          // 제품 1개당 수량
+    public required int QtyPer { get; set; }           // 제품 1개당 수량
 }
 
 /// <summary>원자재 Lot (TB_MATERIAL_LOT) — 한 번에 입고된 원자재 묶음</summary>
@@ -52,7 +52,7 @@ public class LotMaterial
 }
 
 /// <summary>이번 공정에 필요한 원자재</summary>
-public record MaterialNeed(string ItemCode, int Qty);
+public record MaterialNeed(string ItemCode, long Qty);
 
 /// <summary>원자재 Lot 하나에서 쓸 수량</summary>
 public record MaterialUse(MaterialLot Lot, int Qty);
@@ -75,11 +75,11 @@ public static class MaterialAllocator
         var uses = new List<MaterialUse>();
         foreach (var line in bom)
         {
-            var need = line.QtyPer * lotQty;
+            var need = (long)line.QtyPer * lotQty;   // 큰 Lot 에서 int 범위를 넘을 수 있다
             foreach (var m in scanned.Where(x => x.ItemCode == line.ChildCode))
             {
                 if (need == 0) break;
-                var take = Math.Min(need, m.RemainingQty);
+                var take = (int)Math.Min(need, m.RemainingQty);
                 if (take == 0) continue;
                 uses.Add(new MaterialUse(m, take));
                 need -= take;

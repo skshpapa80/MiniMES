@@ -1,0 +1,58 @@
+<v:PageView x:Class="MiniMes.Wpf.Views.BomView"
+            xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:v="clr-namespace:MiniMes.Wpf.Views">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="300" />
+        </Grid.ColumnDefinitions>
+
+        <DockPanel Margin="0,0,24,0">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <TextBlock Text="제품" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <ComboBox ItemsSource="{Binding Products}" SelectedItem="{Binding Product}" DisplayMemberPath="ItemCode"
+                          AutomationProperties.AutomationId="Product" />
+            </DockPanel>
+            <Border DockPanel.Dock="Bottom" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8"
+                    Padding="16,12" Margin="0,12,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="고른 줄의 1개당 수량" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBox Text="{Binding EditQty, UpdateSourceTrigger=PropertyChanged}" Width="90" MaxLength="4"
+                             AutomationProperties.AutomationId="EditQty" />
+                    <Button Content="수정" Command="{Binding ChangeCommand}" Style="{StaticResource Action}" Margin="12,0,8,0"
+                            AutomationProperties.AutomationId="Change" />
+                    <Button Content="삭제" Command="{Binding RemoveCommand}" Style="{StaticResource Action}"
+                            AutomationProperties.AutomationId="Remove" />
+                </StackPanel>
+            </Border>
+            <DataGrid ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" AutomationProperties.AutomationId="BomGrid">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="공정" Binding="{Binding OpSeq}" Width="100" />
+                    <DataGridTextColumn Header="원자재" Binding="{Binding ChildCode}" Width="*" />
+                    <DataGridTextColumn Header="제품 1개당" Binding="{Binding QtyPer}" Width="130" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+
+        <Border Grid.Column="1" Background="White" BorderBrush="#E2E8F0" BorderThickness="1"
+                CornerRadius="8" Padding="20,16">
+            <StackPanel>
+                <TextBlock Text="원자재 추가" FontSize="17" FontWeight="Bold" />
+                <TextBlock Text="넣는 공정 *" Style="{StaticResource Label}" />
+                <ComboBox ItemsSource="{Binding Steps}" SelectedItem="{Binding Step}" DisplayMemberPath="OpName"
+                          AutomationProperties.AutomationId="Step" />
+                <TextBlock Text="원자재 *" Style="{StaticResource Label}" />
+                <ComboBox ItemsSource="{Binding Materials}" SelectedItem="{Binding Child}" DisplayMemberPath="ItemCode"
+                          AutomationProperties.AutomationId="Child" />
+                <TextBlock Text="제품 1개당 수량 *" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding QtyPer, UpdateSourceTrigger=PropertyChanged}" MaxLength="4"
+                         AutomationProperties.AutomationId="QtyPer" />
+                <Button Content="추가" Command="{Binding AddCommand}" Style="{StaticResource Primary}"
+                        AutomationProperties.AutomationId="Add" />
+                <TextBlock Text="{Binding Message}" Style="{StaticResource Message}"
+                           AutomationProperties.AutomationId="Message" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</v:PageView>

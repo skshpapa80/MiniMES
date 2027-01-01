@@ -1,5 +1,6 @@
 using MiniMes.Core.Audit;
 using MiniMes.Core.Equipments;
+using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Services;
 using MiniMes.Core.WorkOrders;
@@ -13,6 +14,14 @@ public static class Display
         value is { } v ? (v * 100).ToString("F" + digits) + "%" : "-";
 
     public static string Time(DateTime? value) => value?.ToString("MM-dd HH:mm:ss") ?? "";
+
+    public static string Text(this ItemType type) => type switch
+    {
+        ItemType.Raw => "원자재",
+        ItemType.SemiFinished => "반제품",
+        ItemType.Finished => "완제품",
+        _ => "",
+    };
 
     public static string Text(this WorkOrderState state) => state switch
     {
@@ -88,6 +97,8 @@ public static class Display
         AuditAction.EquipmentAdded => "설비 등록",
         AuditAction.EquipmentKeyChanged => "설비 키 변경",
         AuditAction.EquipmentDisabled => "설비 차단",
+        AuditAction.BomChanged => "BOM 변경",
+        AuditAction.BomRemoved => "BOM 삭제",
         _ => action.ToString(),
     };
 }

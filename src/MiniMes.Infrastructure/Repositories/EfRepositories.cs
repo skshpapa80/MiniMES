@@ -79,6 +79,9 @@ public class EfLotRepository(MesDbContext db) : ILotRepository
     public async Task<IReadOnlyList<Lot>> ListByOrderAsync(string orderNo, CancellationToken ct = default) =>
         await WithHistories().Where(x => x.OrderNo == orderNo).OrderBy(x => x.LotId).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Lot>> ListUnfinishedAsync(CancellationToken ct = default) =>
+        await db.Lots.AsNoTracking().Where(x => x.Status != LotStatus.Finished).ToListAsync(ct);
+
     public async Task<IReadOnlyList<Lot>> ListByPeriodAsync(DateTime from, DateTime to, CancellationToken ct = default) =>
         await WithHistories()
             .Where(x => x.Histories.Any(h => h.TrackInDt < to && (h.TrackOutDt == null || h.TrackOutDt >= from)))
@@ -114,7 +117,11 @@ public class EfBomRepository(MesDbContext db) : IBomRepository
         await db.BomLines.AsNoTracking().Where(x => x.ParentCode == parentCode)
             .OrderBy(x => x.OpSeq).ThenBy(x => x.ChildCode).ToListAsync(ct);
 
+    public Task<BomLine?> FindAsync(string parentCode, int opSeq, string childCode, CancellationToken ct = default) =>
+        db.BomLines.FirstOrDefaultAsync(x => x.ParentCode == parentCode && x.OpSeq == opSeq && x.ChildCode == childCode, ct);
+
     public async Task AddAsync(BomLine line, CancellationToken ct = default) => await db.BomLines.AddAsync(line, ct);
+    public void Remove(BomLine line) => db.BomLines.Remove(line);
 }
 
 public class EfMaterialLotRepository(MesDbContext db) : IMaterialLotRepository
@@ -125,6 +132,11 @@ public class EfMaterialLotRepository(MesDbContext db) : IMaterialLotRepository
     public async Task<IReadOnlyList<MaterialLot>> ListAsync(string? itemCode, CancellationToken ct = default) =>
         await db.MaterialLots.AsNoTracking().Where(x => itemCode == null || x.ItemCode == itemCode)
             .OrderByDescending(x => x.MaterialLotId).ToListAsync(ct);
+
+    public async Task<IReadOnlyDictionary<string, long>> GetStockAsync(CancellationToken ct = default) =>
+        await db.MaterialLots.Where(x => x.RemainingQty > 0).GroupBy(x => x.ItemCode)
+            .Select(x => new { x.Key, Qty = x.Sum(m => (long)m.RemainingQty) })
+            .ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
 
     public async Task<int> NextSequenceAsync(DateTime date, CancellationToken ct = default)
     {

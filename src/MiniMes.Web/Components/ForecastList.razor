@@ -1,0 +1,25 @@
+@* Lot 을 만들 때 보여 주는 예상 원자재 (EP19) *@
+@if (Items is { Count: 0 })
+{
+    <p id="forecast" class="forecast none">BOM 이 없는 제품입니다. 원자재 기록 없이 투입됩니다.</p>
+}
+else if (Items != null)
+{
+    <div id="forecast" class="forecast">
+        <b>예상 원자재</b>
+        @foreach (var x in Items)
+        {
+            <div class="@(x.Short > 0 ? "short" : "")">
+                <span>@x.ItemCode <small>@x.ItemName · @string.Join(", ", x.OpSeqs) 공정</small></span>
+                <span>필요 @x.Need.ToString("N0") · 사용 가능 @x.Available.ToString("N0")</span>
+                @if (x.Short > 0) { <strong>@x.Short.ToString("N0")개 부족</strong> }
+            </div>
+        }
+        @if (Items.Any(x => x.Short > 0)) { <small>Lot 은 만들 수 있지만, 투입하기 전에 입고해야 합니다.</small> }
+    </div>
+}
+
+@code {
+    /// <summary>null = 아직 계산하지 않음, 빈 목록 = BOM 이 없음</summary>
+    [Parameter] public IReadOnlyList<MaterialForecast>? Items { get; set; }
+}

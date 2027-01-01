@@ -55,6 +55,9 @@ public record TrackInRequest(string? Equipment, IReadOnlyList<string>? Materials
 
 public record RegisterBomRequest(int OpSeq, string ChildCode, int QtyPer);
 
+/// <summary>SeenQtyPer = 사용자가 화면에서 보고 있던 수량</summary>
+public record ChangeBomRequest(int OpSeq, string ChildCode, int SeenQtyPer, int QtyPer);
+
 public record ReceiveMaterialRequest(string ItemCode, int Qty, string? SupplierLot);
 
 /// <summary>불량은 코드별 수량. 불량이 없으면 빈 목록.</summary>

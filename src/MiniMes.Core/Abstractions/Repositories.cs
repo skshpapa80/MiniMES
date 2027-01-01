@@ -43,6 +43,8 @@ public interface ILotRepository
     Task<IReadOnlyList<Lot>> ListAsync(CancellationToken ct = default);
     /// <summary>기간과 겹치는 공정 이력이 있는 Lot</summary>
     Task<IReadOnlyList<Lot>> ListByPeriodAsync(DateTime from, DateTime to, CancellationToken ct = default);
+    /// <summary>아직 끝나지 않은 Lot (앞으로 쓸 원자재 계산용)</summary>
+    Task<IReadOnlyList<Lot>> ListUnfinishedAsync(CancellationToken ct = default);
     Task<IReadOnlyList<Lot>> ListByOrderAsync(string orderNo, CancellationToken ct = default);
     /// <summary>이 원자재 Lot 이 들어간 제품 Lot (정방향 추적)</summary>
     Task<IReadOnlyList<Lot>> ListByMaterialAsync(string materialLotId, CancellationToken ct = default);
@@ -53,13 +55,17 @@ public interface ILotRepository
 public interface IBomRepository
 {
     Task<IReadOnlyList<BomLine>> ListAsync(string parentCode, CancellationToken ct = default);
+    Task<BomLine?> FindAsync(string parentCode, int opSeq, string childCode, CancellationToken ct = default);
     Task AddAsync(BomLine line, CancellationToken ct = default);
+    void Remove(BomLine line);
 }
 
 public interface IMaterialLotRepository
 {
     Task<MaterialLot?> FindAsync(string materialLotId, CancellationToken ct = default);
     Task<IReadOnlyList<MaterialLot>> ListAsync(string? itemCode, CancellationToken ct = default);
+    /// <summary>원자재별로 남은 수량의 합</summary>
+    Task<IReadOnlyDictionary<string, long>> GetStockAsync(CancellationToken ct = default);
     Task<int> NextSequenceAsync(DateTime date, CancellationToken ct = default);
     Task AddAsync(MaterialLot lot, CancellationToken ct = default);
 }

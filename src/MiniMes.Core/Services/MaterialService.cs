@@ -9,7 +9,7 @@ namespace MiniMes.Core.Services;
 /// <summary>원자재 Lot 이 들어간 제품 Lot 한 건</summary>
 public record MaterialUsage(string LotId, string OrderNo, string ItemCode, int OpSeq, int Qty, DateTime UsedAt, string? UsedBy);
 
-/// <summary>BOM 등록, 원자재 입고, 추적.</summary>
+/// <summary>BOM 관리, 예상 수량, 원자재 입고, 추적.</summary>
 public class MaterialService(
     IBomRepository boms, IMaterialLotRepository materials, IItemRepository items, IRouteRepository routes,
     ILotRepository lots, AuditTrail audit, IUnitOfWork unitOfWork, TimeProvider clock)
@@ -26,7 +26,7 @@ public class MaterialService(
         var child = await items.FindAsync(childCode.Trim().ToUpperInvariant())
                     ?? throw new DomainException($"없는 품목입니다: {childCode}");
         if (child.ItemType != ItemType.Raw) throw new DomainException($"원자재만 BOM 에 넣을 수 있습니다: {child.ItemCode}");
-        if (qtyPer is < 1 or > 1000) throw new DomainException("제품 1개당 수량은 1~1000 사이로 입력하세요.");
+        CheckQtyPer(qtyPer);
 
         var bom = await boms.ListAsync(parent.ItemCode);
         if (bom.Any(x => x.OpSeq == opSeq && x.ChildCode == child.ItemCode))
@@ -37,6 +37,54 @@ public class MaterialService(
         await audit.WriteAsync(AuditAction.BomRegistered, parent.ItemCode, $"{opSeq} 공정, {child.ItemCode} × {qtyPer}");
         await unitOfWork.SaveChangesAsync();
         return line;
+    }
+
+    /// <summary>1개당 수량을 바꾼다. 이미 투입한 기록은 그대로 두고, 아직 투입하지 않은 공정부터 적용된다. (EP19)</summary>
+    public async Task<BomLine> ChangeBomLineAsync(string parentCode, int opSeq, string childCode, int seenQtyPer, int qtyPer)
+    {
+        CheckQtyPer(qtyPer);
+        var line = await FindSeenLineAsync(parentCode, opSeq, childCode, seenQtyPer);
+        if (qtyPer == line.QtyPer) return line;
+        line.QtyPer = qtyPer;
+        await audit.WriteAsync(AuditAction.BomChanged, line.ParentCode, $"{opSeq} 공정, {line.ChildCode} × {seenQtyPer} → {qtyPer}");
+        await unitOfWork.SaveChangesAsync();
+        return line;
+    }
+
+    public async Task<BomLine> RemoveBomLineAsync(string parentCode, int opSeq, string childCode, int seenQtyPer)
+    {
+        var line = await FindSeenLineAsync(parentCode, opSeq, childCode, seenQtyPer);
+        boms.Remove(line);
+        await audit.WriteAsync(AuditAction.BomRemoved, line.ParentCode, $"{opSeq} 공정, {line.ChildCode} × {line.QtyPer}");
+        await unitOfWork.SaveChangesAsync();
+        return line;
+    }
+
+    /// <summary>제품 qty 개를 만들 때 필요한 원자재와 부족한 수량. BOM 이 없으면 빈 목록. (EP19)</summary>
+    public async Task<IReadOnlyList<MaterialForecast>> ForecastAsync(string itemCode, int qty)
+    {
+        if (qty is < 1 or > WorkOrderService.MaxQty) throw new DomainException($"수량은 1~{WorkOrderService.MaxQty} 사이로 입력하세요.");
+        var bom = await GetBomAsync(itemCode);
+        if (bom.Count == 0) return [];
+
+        var waiting = await lots.ListUnfinishedAsync();
+        var used = new Dictionary<string, IReadOnlyList<BomLine>>();
+        foreach (var code in waiting.Select(x => x.ItemCode).Distinct()) used[code] = await boms.ListAsync(code);
+        var names = (await items.ListAsync()).ToDictionary(x => x.ItemCode, x => x.ItemName);
+        return MaterialPlanner.Forecast(bom, qty, names, await materials.GetStockAsync(), MaterialPlanner.Reserve(waiting, used));
+    }
+
+    private async Task<BomLine> FindSeenLineAsync(string parentCode, int opSeq, string childCode, int seenQtyPer)
+    {
+        var (parent, child) = (parentCode.Trim().ToUpperInvariant(), childCode.Trim().ToUpperInvariant());
+        var line = await boms.FindAsync(parent, opSeq, child);
+        return line?.QtyPer == seenQtyPer ? line
+            : throw new DomainException("다른 단말에서 먼저 BOM 을 바꿨습니다. 최신 내용을 확인하세요.");
+    }
+
+    private static void CheckQtyPer(int qtyPer)
+    {
+        if (qtyPer is < 1 or > 1000) throw new DomainException("제품 1개당 수량은 1~1000 사이로 입력하세요.");
     }
 
     public Task<IReadOnlyList<MaterialLot>> GetMaterialLotsAsync(string? itemCode) =>

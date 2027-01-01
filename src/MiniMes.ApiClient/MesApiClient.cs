@@ -114,6 +114,18 @@ public class MesApiClient(HttpClient http, ApiSession? session = null)
     public Task<BomLine> RegisterBomLineAsync(string itemCode, int opSeq, string childCode, int qtyPer) =>
         PostAsync<BomLine>($"api/items/{Uri.EscapeDataString(itemCode)}/bom", new RegisterBomRequest(opSeq, childCode, qtyPer));
 
+    public Task<BomLine> ChangeBomLineAsync(BomLine seen, int qtyPer) =>
+        PostAsync<BomLine>($"api/items/{Uri.EscapeDataString(seen.ParentCode)}/bom/change",
+            new ChangeBomRequest(seen.OpSeq, seen.ChildCode, seen.QtyPer, qtyPer));
+
+    public Task<BomLine> RemoveBomLineAsync(BomLine seen) =>
+        DeleteAsync<BomLine>($"api/items/{Uri.EscapeDataString(seen.ParentCode)}/bom"
+            + $"?opSeq={seen.OpSeq}&child={Uri.EscapeDataString(seen.ChildCode)}&seen={seen.QtyPer}");
+
+    /// <summary>제품 qty 개를 만들 때 필요한 원자재와 부족한 수량 (EP19)</summary>
+    public Task<IReadOnlyList<MaterialForecast>> ForecastAsync(string itemCode, int qty) =>
+        GetAsync<IReadOnlyList<MaterialForecast>>($"api/items/{Uri.EscapeDataString(itemCode)}/forecast?qty={qty}");
+
     public Task<IReadOnlyList<MaterialLotDto>> GetMaterialLotsAsync(string? itemCode = null) =>
         GetAsync<IReadOnlyList<MaterialLotDto>>("api/materials"
             + (string.IsNullOrWhiteSpace(itemCode) ? "" : $"?item={Uri.EscapeDataString(itemCode.Trim())}"));

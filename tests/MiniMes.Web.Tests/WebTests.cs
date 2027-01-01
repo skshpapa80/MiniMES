@@ -217,11 +217,11 @@ public sealed class WebTests : BunitContext
         var page = Render<LotsPage>();
         page.WaitForAssertion(() => Assert.Contains(order.OrderNo, page.Find("#order").TextContent));
         Do(page, "#order", x => x.Change(order.OrderNo));
-        Do(page, "#qty", x => x.Change("60"));
+        Do(page, "#qty", x => x.Input("60"));
         Do(page, "#create", x => x.Click());
         Wait(page, "#message", "L261130-A-0001");
 
-        Do(page, "#qty", x => x.Change("60"));
+        Do(page, "#qty", x => x.Input("60"));
         Do(page, "#create", x => x.Click());
         Wait(page, "#message", "더 만들 수 있는 수량: 40");
         Assert.Equal("60", page.Find("#qty").GetAttribute("value"));   // 입력값 유지
@@ -255,7 +255,7 @@ public sealed class WebTests : BunitContext
 
         var lots = Render<LotsPage>();
         Do(lots, "#order", x => x.Change(order.OrderNo));
-        Do(lots, "#qty", x => x.Change("60"));
+        Do(lots, "#qty", x => x.Input("60"));
         BreakReads();
         Do(lots, "#create", x => x.Click());
         WaitSaved(lots, "Lot을 만들었습니다");
@@ -521,7 +521,7 @@ public sealed class WebTests : BunitContext
     }
 
     [Fact]
-    public async Task 원자재_화면에서_입고하고_BOM을_추가한다()
+    public void 원자재_화면에서_입고한다()
     {
         var page = Render<MaterialsPage>();
         page.WaitForElement("#recv-item option[value='RM-PCB']");
@@ -531,17 +531,142 @@ public sealed class WebTests : BunitContext
         Wait(page, "#message", "입고했습니다");
         Assert.Contains("500", page.Find("#materials tbody tr").TextContent);
 
-        await page.Find("#bom-parent").ChangeAsync(new ChangeEventArgs { Value = "FG-100" });
-        Do(page, "#bom-op", x => x.Change("10"));
-        Do(page, "#bom-child", x => x.Change("RM-PCB"));
-        Do(page, "#bom-qty", x => x.Change("3"));
-        Do(page, "#add-bom", x => x.Click());
-        Wait(page, "#message", "BOM 을 추가했습니다");
-        Assert.Contains("RM-PCB", page.Find("#bom tbody tr").TextContent);
-        Assert.Equal(3, Assert.Single(await _api.GetBomAsync("FG-100")).QtyPer);
-
         _session.SignIn(_api.Session.Token!, "이작업", UserRole.Operator);
         Assert.Empty(Render<MaterialsPage>().FindAll("#receive"));
+    }
+
+    // ------------------------------------------------------------ 품목 · BOM 관리와 예상 수량 (EP19)
+
+    private IRenderedComponent<BomPage> OpenBom()
+    {
+        var page = Render<BomPage>();
+        page.WaitForElement("#product option[value='FG-100']");
+        Do(page, "#product", x => x.Change("FG-100"));
+        return page;
+    }
+
+    [Fact]
+    public async Task 품목을_등록하고_BOM에_넣는다()
+    {
+        var items = Render<ItemsPage>();
+        items.WaitForElement("#route option[value='R-FG100']");
+        Assert.True(items.Find("#save").HasAttribute("disabled"));
+        Do(items, "#code", x => x.Change("rm-chip"));
+        Do(items, "#name", x => x.Change("센서 칩"));
+        Do(items, "#save", x => x.Click());
+        Wait(items, "#message", "저장했습니다: RM-CHIP");
+        Wait(items, "#items tr.selected", "센서 칩");
+
+        Do(items, "#code", x => x.Change("rm-chip"));   // 같은 코드
+        Do(items, "#name", x => x.Change("다른 칩"));
+        Do(items, "#save", x => x.Click());
+        Wait(items, "#message", "이미 등록된 품목 코드");
+        Assert.Equal("다른 칩", items.Find("#name").GetAttribute("value"));   // 입력은 남긴다
+
+        var page = OpenBom();
+        Wait(page, "#empty", "원자재 기록 없이");
+        page.WaitForElement("#op option[value='20']");
+        Do(page, "#op", x => x.Change("20"));
+        Do(page, "#child", x => x.Change("RM-CHIP"));
+        Do(page, "#qty-per", x => x.Change("3"));
+        Do(page, "#add", x => x.Click());
+        Wait(page, "#message", "추가했습니다: 20 공정 RM-CHIP × 3");
+        Wait(page, "#bom tbody tr", "20 조립");
+        Assert.Contains("센서 칩", Text(page, "#bom tbody tr"));
+        Assert.Empty(page.FindAll("#empty"));
+        Assert.Equal(3, Assert.Single(await _api.GetBomAsync("FG-100")).QtyPer);
+    }
+
+    [Fact]
+    public async Task BOM_수량을_고치고_지운다()
+    {
+        await _api.RegisterBomLineAsync("FG-100", 20, "RM-PCB", 5);
+        var page = OpenBom();
+        Do(page, "button.edit", x => x.Click());
+        page.WaitForElement("#edit-qty");
+        Assert.Equal("5", page.Find("#edit-qty").GetAttribute("value"));
+        Assert.True(page.Find("#change").HasAttribute("disabled"));   // 바꾼 것이 없다
+        Do(page, "#edit-qty", x => x.Change("1"));
+        Do(page, "#change", x => x.Click());
+        Wait(page, "#message", "바꿨습니다: RM-PCB × 5 → 1");
+        Assert.Equal(1, Assert.Single(await _api.GetBomAsync("FG-100")).QtyPer);
+
+        Do(page, "button.edit", x => x.Click());
+        Do(page, "#remove", x => x.Click());
+        Wait(page, "#message", "삭제했습니다");
+        Wait(page, "#empty", "원자재가 없습니다");
+        Assert.Empty(await _api.GetBomAsync("FG-100"));
+    }
+
+    [Fact]
+    public async Task 다른_단말이_먼저_BOM을_바꾸면_최신_수량을_보여_준다()
+    {
+        var line = await _api.RegisterBomLineAsync("FG-100", 20, "RM-PCB", 5);
+        var page = OpenBom();
+        Do(page, "button.edit", x => x.Click());
+        await _api.ChangeBomLineAsync(line, 2);
+
+        Do(page, "#edit-qty", x => x.Change("9"));
+        Do(page, "#change", x => x.Click());
+        Wait(page, "#message", "먼저 BOM 을 바꿨습니다");
+        page.WaitForAssertion(() => Assert.Equal("2", page.FindAll("#bom tbody td")[3].TextContent));
+        Assert.Equal(2, Assert.Single(await _api.GetBomAsync("FG-100")).QtyPer);
+    }
+
+    [Fact]
+    public async Task 작업자는_품목과_BOM을_보기만_한다()
+    {
+        await _api.RegisterBomLineAsync("FG-100", 20, "RM-PCB", 5);
+        _session.SignIn(_api.Session.Token!, "이작업", UserRole.Operator);
+        var page = OpenBom();
+        Wait(page, "#bom tbody tr", "RM-PCB");
+        Assert.Empty(page.FindAll("aside, button.edit"));
+        var items = Render<ItemsPage>();
+        items.WaitForElement("#items tbody tr");
+        Assert.Empty(items.FindAll("aside"));
+    }
+
+    [Fact]
+    public async Task Lot_수량을_입력하면_부족한_원자재가_보인다()
+    {
+        var order = await StartedOrderAsync(300);
+        var page = Render<LotsPage>();
+        page.WaitForElement($"#order option[value='{order.OrderNo}']");
+        Do(page, "#order", x => x.Change(order.OrderNo));
+        Assert.Empty(page.FindAll("#forecast"));
+        Do(page, "#qty", x => x.Input("100"));
+        Wait(page, "#forecast", "BOM 이 없는 제품");
+
+        await _api.RegisterBomLineAsync("FG-100", 20, "RM-PCB", 5);
+        await _api.ReceiveMaterialAsync("RM-PCB", 300, null);
+        Do(page, "#qty", x => x.Input("60"));
+        Wait(page, "#forecast", "필요 300 · 사용 가능 300");
+        Assert.DoesNotContain("부족", Text(page, "#forecast"));
+        Do(page, "#qty", x => x.Input("100"));
+        Wait(page, "#forecast", "200개 부족");
+
+        Do(page, "#create", x => x.Click());   // 부족해도 만들 수 있다
+        Wait(page, "#message", "Lot을 만들었습니다");
+        Assert.Empty(page.FindAll("#forecast"));
+    }
+
+    [Fact]
+    public async Task 늦게_온_예상_수량은_버린다()
+    {
+        await _api.RegisterBomLineAsync("FG-100", 20, "RM-PCB", 1);
+        var order = await StartedOrderAsync(300);
+        var page = Render<LotsPage>();
+        page.WaitForElement($"#order option[value='{order.OrderNo}']");
+        Do(page, "#order", x => x.Change(order.OrderNo));
+
+        var slow = new TaskCompletionSource();
+        _network.Before = r => r.RequestUri!.Query.EndsWith("qty=1") ? slow.Task : Task.CompletedTask;
+        Do(page, "#qty", x => x.Input("1"));    // 12 를 치는 중
+        Do(page, "#qty", x => x.Input("12"));
+        Wait(page, "#forecast", "필요 12");
+        slow.SetResult();
+        await Task.Delay(300);
+        Wait(page, "#forecast", "필요 12");
     }
 
     // ------------------------------------------------------------ 실시간 현황판 (EP15)

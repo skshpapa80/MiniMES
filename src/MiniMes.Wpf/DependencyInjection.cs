@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddSingleton<LoginViewModel>();
         services.AddTransient<ItemsViewModel>();
         services.AddTransient<RoutesViewModel>();
+        services.AddTransient<BomViewModel>();
         services.AddTransient<WorkOrdersViewModel>();
         services.AddTransient<LotsViewModel>();
         services.AddTransient<PopViewModel>();
@@ -23,6 +24,7 @@ public static class DependencyInjection
         services.AddSingleton<Func<IReadOnlyList<PageViewModel>>>(sp => () =>
         [
             sp.GetRequiredService<ItemsViewModel>(), sp.GetRequiredService<RoutesViewModel>(),
+            sp.GetRequiredService<BomViewModel>(),
             sp.GetRequiredService<WorkOrdersViewModel>(), sp.GetRequiredService<LotsViewModel>(),
             sp.GetRequiredService<PopViewModel>(), sp.GetRequiredService<DashboardViewModel>(),
         ]);

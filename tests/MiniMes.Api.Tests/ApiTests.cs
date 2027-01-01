@@ -225,7 +225,7 @@ public sealed class ApiTests : IDisposable
     private static readonly string[] GetUrls =
         ["/api/items", "/api/items/producible", "/api/routes", "/api/routes/steps?routeCode=R", "/api/orders", "/api/orders/open",
          "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30", "/api/board", "/api/equipment",
-         "/api/items/FG-100/bom", "/api/materials", "/api/materials/A/trace",
+         "/api/items/FG-100/bom", "/api/items/FG-100/forecast?qty=1", "/api/materials", "/api/materials/A/trace",
          "/api/defect-codes", "/api/quality?from=2026-11-30&to=2026-11-30",
          "/api/reports/daily?date=2026-11-30", "/api/reports/daily/excel?date=2026-11-30",
          "/api/calendar?from=2026-11-01&to=2026-11-30"];
@@ -240,6 +240,7 @@ public sealed class ApiTests : IDisposable
         ("/api/orders/A/report", """{"seenState":"Created","good":1,"defect":0}"""),
         ("/api/lots", """{"orderNo":"A","lineCode":"A","qty":1}"""),
         ("/api/items/FG-100/bom", """{"opSeq":10,"childCode":"RM-PCB","qtyPer":1}"""),
+        ("/api/items/FG-100/bom/change", """{"opSeq":10,"childCode":"RM-PCB","seenQtyPer":1,"qtyPer":2}"""),
         ("/api/materials", """{"itemCode":"RM-PCB","qty":1,"supplierLot":null}"""),
         ("/api/defect-codes", """{"code":"A","name":"A"}"""), ("/api/defect-codes/ETC/active", """{"active":true}"""),
         ("/api/calendar/patterns", """{"day":"Monday","isWorking":true,"start":"09:00:00","end":"18:00:00"}"""),
@@ -252,7 +253,7 @@ public sealed class ApiTests : IDisposable
         [("/api/lots/A/track-in", """{"equipment":null}"""), ("/api/lots/A/track-out", """{"defects":[]}""")];
 
     private static readonly string[] ManagerDeletes =
-        ["/api/calendar/breaks/1", "/api/calendar/days/2026-12-25", "/api/calendar/stops/1"];
+        ["/api/items/FG-100/bom?opSeq=10&child=RM-PCB&seen=1", "/api/calendar/breaks/1", "/api/calendar/days/2026-12-25", "/api/calendar/stops/1"];
 
     private static readonly string[] ManagerGets = ["/api/audit?date=2026-11-30"];
 
@@ -551,6 +552,80 @@ public sealed class ApiTests : IDisposable
 
         Assert.Equal(1, ok.Count(x => x));
         Assert.Equal(40, (await _api.GetMaterialLotsAsync()).Single().RemainingQty);
+    }
+
+    // ------------------------------------------------------------ BOM 관리와 예상 수량 (EP19)
+
+    [Fact]
+    public async Task BOM을_고치고_지우면_기록이_남는다()
+    {
+        var line = await _api.RegisterBomLineAsync("FG-100", 20, "RM-PCB", 5);
+        var changed = await _api.ChangeBomLineAsync(line, 1);
+        Assert.Equal(1, changed.QtyPer);
+        Assert.Equal(1, Assert.Single(await _api.GetBomAsync("FG-100")).QtyPer);
+
+        // 처음에 보던 수량(5)으로는 고칠 수도 지울 수도 없다
+        foreach (var stale in new Func<Task>[] { () => _api.ChangeBomLineAsync(line, 3), () => _api.RemoveBomLineAsync(line) })
+            Assert.Contains("먼저 BOM 을 바꿨습니다", (await Assert.ThrowsAsync<ApiException>(stale)).Message);
+        foreach (var bad in new[] { 0, 1001 })
+            await Assert.ThrowsAsync<ApiException>(() => _api.ChangeBomLineAsync(changed, bad));
+        Assert.Equal(1, Assert.Single(await _api.GetBomAsync("FG-100")).QtyPer);
+
+        await _api.RemoveBomLineAsync(changed);
+        Assert.Empty(await _api.GetBomAsync("FG-100"));
+        await Assert.ThrowsAsync<ApiException>(() => _api.RemoveBomLineAsync(changed));   // 이미 지웠다
+
+        var log = await _api.GetAuditAsync(Today);
+        Assert.Equal("20 공정, RM-PCB × 5 → 1", Assert.Single(log, x => x.Action == AuditAction.BomChanged).Detail);
+        Assert.Equal("20 공정, RM-PCB × 1", Assert.Single(log, x => x.Action == AuditAction.BomRemoved).Detail);
+    }
+
+    [Fact]
+    public async Task 동시에_고치면_한_사람만_저장된다()
+    {
+        var line = await _api.RegisterBomLineAsync("FG-100", 20, "RM-PCB", 5);
+        var ok = await Task.WhenAll(Enumerable.Range(6, 8).Select(async qty =>
+        {
+            try { await _api.ChangeBomLineAsync(line, qty); return true; }
+            catch (ApiException) { return false; }
+        }));
+        Assert.Single(ok, x => x);
+        Assert.Single(await _api.GetAuditAsync(Today), x => x.Action == AuditAction.BomChanged);
+    }
+
+    [Fact]
+    public async Task Lot을_만들기_전에_부족한_원자재를_알려_주고_막지는_않는다()
+    {
+        Assert.Empty(await _api.ForecastAsync("FG-100", 100));   // BOM 이 없으면 빈 목록
+
+        var line = await _api.RegisterBomLineAsync("FG-100", 20, "RM-PCB", 5);
+        var pcb = await _api.ReceiveMaterialAsync("RM-PCB", 500, null);
+        var order = await StartedOrderAsync(300);
+
+        var row = Assert.Single(await _api.ForecastAsync("fg-100", 100));
+        Assert.Equal(("RM-PCB", "PCB 기판", 500L, 500L, 0L), (row.ItemCode, row.ItemName, row.Need, row.Available, row.Short));
+
+        // 첫 Lot 이 500 을 쓸 예정이므로, 아직 투입하지 않았어도 둘째 Lot 은 부족하다
+        var first = await _api.CreateLotAsync(order.OrderNo, "A", 100);
+        row = Assert.Single(await _api.ForecastAsync("FG-100", 40));
+        Assert.Equal((500L, 500L, 0L, 200L), (row.Stock, row.Reserved, row.Available, row.Short));
+        var second = await _api.CreateLotAsync(order.OrderNo, "A", 40);   // 경고만 하고 만들 수 있다
+        Assert.Equal(40, second.Qty);
+
+        // 투입하면 예약이 재고에서 빠진다: 두 번 빼지 않는다
+        await _api.TrackInAsync(first.LotId, null);
+        await _api.TrackOutAsync(first.LotId);
+        await _api.TrackInAsync(first.LotId, null, [pcb.MaterialLotId]);
+        row = Assert.Single(await _api.ForecastAsync("FG-100", 10));
+        Assert.Equal((0L, 200L, 50L), (row.Stock, row.Reserved, row.Short));
+
+        // 1개당 수량을 고치면 아직 투입하지 않은 Lot 부터 바로 적용되고, 투입한 기록은 그대로다
+        await _api.ChangeBomLineAsync(line, 1);
+        Assert.Equal(40, Assert.Single(await _api.ForecastAsync("FG-100", 10)).Reserved);
+        Assert.Equal(500, Assert.Single((await _api.ScanAsync(first.LotId)).Lot.Materials).Qty);
+
+        foreach (var bad in new[] { 0, -1, 10_000_000 })
+            await Assert.ThrowsAsync<ApiException>(() => _api.ForecastAsync("FG-100", bad));
     }
 
     // ------------------------------------------------------------ 품질 검사와 불량 코드 (EP13)
