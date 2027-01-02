@@ -273,6 +273,12 @@ namespace MiniMes.Infrastructure.Persistence.SqlServer.Migrations
                         .HasColumnName("KEY_HASH")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<string>("LineCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasColumnName("LINE_CD")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -288,6 +294,8 @@ namespace MiniMes.Infrastructure.Persistence.SqlServer.Migrations
                         .UseCollation("Latin1_General_100_BIN2");
 
                     b.HasKey("Code");
+
+                    b.HasIndex("LineCode");
 
                     b.ToTable("TB_EQUIPMENT", (string)null);
                 });
@@ -342,6 +350,38 @@ namespace MiniMes.Infrastructure.Persistence.SqlServer.Migrations
                     b.HasIndex("ReceivedAt");
 
                     b.ToTable("TB_EQUIPMENT_EVENT", (string)null);
+                });
+
+            modelBuilder.Entity("MiniMes.Core.Equipments.Line", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasColumnName("LINE_CD")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("IS_ACTIVE");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("LINE_NM")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("TB_LINE", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "A",
+                            IsActive = true,
+                            Name = "A 라인"
+                        });
                 });
 
             modelBuilder.Entity("MiniMes.Core.Items.Item", b =>
@@ -526,6 +566,12 @@ namespace MiniMes.Infrastructure.Persistence.SqlServer.Migrations
                     b.Property<int>("GoodQty")
                         .HasColumnType("int")
                         .HasColumnName("GOOD_QTY");
+
+                    b.Property<string>("LineCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasColumnName("LINE_CD")
+                        .UseCollation("Latin1_General_100_BIN2");
 
                     b.Property<string>("LotId")
                         .IsRequired()
@@ -978,6 +1024,14 @@ namespace MiniMes.Infrastructure.Persistence.SqlServer.Migrations
                     b.HasIndex("ItemCode");
 
                     b.ToTable("TB_WORK_ORDER", (string)null);
+                });
+
+            modelBuilder.Entity("MiniMes.Core.Equipments.Equipment", b =>
+                {
+                    b.HasOne("MiniMes.Core.Equipments.Line", null)
+                        .WithMany()
+                        .HasForeignKey("LineCode")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("MiniMes.Core.Lots.Lot", b =>

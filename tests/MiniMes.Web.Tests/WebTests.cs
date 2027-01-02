@@ -129,6 +129,11 @@ public sealed class WebTests : BunitContext
     private static void Wait(IRenderedComponent<IComponent> page, string selector, string expected) =>
         page.WaitForAssertion(() => Assert.Contains(expected, Text(page, selector)), TimeSpan.FromSeconds(5));
 
+    private async Task EquipAsync(params string[] codes)
+    {
+        foreach (var code in codes) await _api.AddEquipmentAsync(code, code, "A");
+    }
+
     private static string Enabled(IRenderedComponent<IComponent> page) => string.Join(",",
         new[] { "release", "start", "report", "complete", "close" }.Where(x => !page.Find("#" + x).HasAttribute("disabled")));
 
@@ -254,6 +259,7 @@ public sealed class WebTests : BunitContext
         Assert.Equal(2, (await _api.GetOrdersAsync()).Count);
 
         var lots = Render<LotsPage>();
+        lots.WaitForElement("#line option");   // 라인 목록까지 읽은 뒤에 끊는다
         Do(lots, "#order", x => x.Change(order.OrderNo));
         Do(lots, "#qty", x => x.Input("60"));
         BreakReads();
@@ -299,6 +305,7 @@ public sealed class WebTests : BunitContext
     {
         var order = await StartedOrderAsync();
         var lot = await _api.CreateLotAsync(order.OrderNo, "A", 50);
+        await EquipAsync("SMT-01", "ASSY-02");
         var page = Render<PopPage>();
 
         Do(page, "#barcode", x => x.Change($" {lot.LotId.ToLowerInvariant()} "));
@@ -306,7 +313,7 @@ public sealed class WebTests : BunitContext
         Wait(page, "#step", "- → SMT 실장");
         Assert.Equal("", page.Find("#barcode").GetAttribute("value") ?? "");
 
-        foreach (var (eq, defect) in new[] { ("smt-01", ""), ("assy-02", "2"), ("", "") })
+        foreach (var (eq, defect) in new[] { ("SMT-01", ""), ("ASSY-02", "2"), ("", "") })
         {
             Do(page, "#equipment", x => x.Change(eq));
             Do(page, "#track-in", x => x.Click());
@@ -352,6 +359,7 @@ public sealed class WebTests : BunitContext
         Do(page, "#barcode", x => x.Change(lot.LotId));
         Do(page, "form", x => x.Submit());
         Wait(page, "#lot", lot.LotId);
+        await EquipAsync("EQ-9", "SMT-01");
         await _api.TrackInAsync(lot.LotId, "EQ-9");
 
         Do(page, "#equipment", x => x.Change("SMT-01"));
@@ -400,6 +408,7 @@ public sealed class WebTests : BunitContext
 
         var order = await StartedOrderAsync();
         var lot = await _api.CreateLotAsync(order.OrderNo, "A", 30);
+        await EquipAsync("SMT-01");
         await _api.TrackInAsync(lot.LotId, "SMT-01");
         _clock.Advance(TimeSpan.FromMinutes(10));
         await _api.TrackOutAsync(lot.LotId, new DefectCount("SOLDER", 3));
@@ -470,6 +479,7 @@ public sealed class WebTests : BunitContext
     {
         var order = await StartedOrderAsync();
         var lot = await _api.CreateLotAsync(order.OrderNo, "A", 10);
+        await EquipAsync("EQ-01");
         await _api.TrackInAsync(lot.LotId, "EQ-01");
 
         var page = Render<AuditPage>();
@@ -713,6 +723,7 @@ public sealed class WebTests : BunitContext
         var pcb = await _api.ReceiveMaterialAsync("RM-PCB", 100, null);
         var order = await StartedOrderAsync();
         var (lot, other) = (await _api.CreateLotAsync(order.OrderNo, "A", 5), await _api.CreateLotAsync(order.OrderNo, "A", 5));
+        await EquipAsync("SMT-01", "SMT-02");
         var pop = Render<PopPage>();
         Do(pop, "#camera", x => x.Click());
         await Shoot(pop, lot.LotId);
@@ -976,6 +987,7 @@ public sealed class WebTests : BunitContext
         Wait(page, $"#order-{order.OrderNo}", "0 / 100");
         Assert.Empty(page.FindAll(".equipment"));
 
+        await EquipAsync("SMT-01");
         await _api.TrackInAsync(lot.LotId, "SMT-01");   // 시계는 멈춰 있으므로 타이머로는 바뀌지 않는다
         Wait(page, "#eq-SMT-01", "가동");
         Wait(page, "#eq-SMT-01", lot.LotId);
@@ -1012,7 +1024,7 @@ public sealed class WebTests : BunitContext
     public async Task 설비_신호가_화면과_이력에_나타난다()
     {
         var run = _factory.Services.GetRequiredService<MiniMes.Api.ScopedRunner>();
-        await run.RunAsync<EquipmentService, Equipment>(s => s.AddAsync("smt-01", "SMT 1호기", Guid.NewGuid().ToString()));
+        await run.RunAsync<FacilityService, EquipmentItem>(s => s.AddEquipmentAsync("smt-01", "SMT 1호기", "A", Guid.NewGuid().ToString()));
         var page = Render<EquipmentPage>();
         Wait(page, "#live", "● 실시간");
         Wait(page, "#eq-SMT-01", "○ 신호 없음");
@@ -1029,11 +1041,103 @@ public sealed class WebTests : BunitContext
         Wait(board, "#eq-SMT-01", "신호 없음");
     }
 
+    // ------------------------------------------------------------ 라인과 설비 (EP22)
+
+    [Fact]
+    public async Task 라인과_설비를_등록하고_다른_라인으로_옮긴다()
+    {
+        var page = Render<EquipmentPage>();
+        Wait(page, "#line-A", "A · A 라인");
+        Do(page, "#line-code", x => x.Change("b"));
+        Do(page, "#line-name", x => x.Change("2라인"));
+        Do(page, "#add-new-line", x => x.Click());
+        Wait(page, "#message", "등록했습니다: B 라인");
+        Assert.Equal("B", page.Find("#add-line").GetAttribute("value"));   // 새 라인에 바로 이어서 등록
+
+        Do(page, "#code", x => x.Change("smt-02"));
+        Do(page, "#name", x => x.Change("SMT 2호기"));
+        Do(page, "#add", x => x.Click());
+        Wait(page, "#message", "등록했습니다: B 라인 SMT-02");
+        Wait(page, "#eq-SMT-02", "정상");
+        Assert.DoesNotContain("신호 없음", Text(page, "#eq-SMT-02"));   // 직접 연결하지 않는 설비
+
+        Do(page, "#eq-SMT-02 button", x => x.Click());
+        Do(page, "#edit-line", x => x.Change("A"));
+        Do(page, "#change", x => x.Click());
+        Wait(page, "#message", "바꿨습니다: SMT-02");
+        Assert.Equal("A", (await _api.GetFacilitiesAsync()).Equipments.Single().LineCode);
+
+        Do(page, "#eq-SMT-02 button", x => x.Click());
+        Do(page, "#toggle", x => x.Click());
+        Wait(page, "#eq-SMT-02", "사용 중지");
+        Do(page, "#line-A button", x => x.Click());
+        Do(page, "#toggle", x => x.Click());
+        Wait(page, "#line-A", "(중지)");
+
+        _session.SignIn(_api.Session.Token!, "이작업", UserRole.Operator);
+        var worker = Render<EquipmentPage>();
+        Wait(worker, "#line-B", "2라인");
+        Assert.Empty(worker.FindAll("aside, button.edit"));
+    }
+
+    [Fact]
+    public async Task 옮기는_사이_다른_단말이_먼저_옮기면_알리고_최신으로_바꾼다()
+    {
+        foreach (var x in "BC") await _api.AddLineAsync(x.ToString(), x + " 라인");
+        var item = await _api.AddEquipmentAsync("SMT-01", "SMT", "A");
+        var page = Render<EquipmentPage>();
+        Do(page, "#eq-SMT-01 button", x => x.Click());
+        Do(page, "#edit-line", x => x.Change("B"));
+        await _api.ChangeEquipmentAsync(item, "SMT", "C");
+        Do(page, "#change", x => x.Click());
+        Wait(page, "#message", "먼저 C 라인으로 옮겼습니다");
+        page.WaitForElement("#add");   // 수정 칸을 닫는다
+        Assert.Equal("C", (await _api.GetFacilitiesAsync()).Equipments.Single().LineCode);
+    }
+
+    [Fact]
+    public async Task POP은_그_Lot의_라인_설비를_맨_위에_보여_준다()
+    {
+        await _api.AddLineAsync("B", "B 라인");
+        foreach (var (code, line) in new[] { ("SMT-01", "A"), ("SMT-02", "B"), ("OLD", "B") }) await _api.AddEquipmentAsync(code, code, line);
+        await _api.SetEquipmentActiveAsync("OLD", false);
+        var lot = await _api.CreateLotAsync((await StartedOrderAsync()).OrderNo, "B", 5);
+        var page = Render<PopPage>();
+        page.WaitForAssertion(() => Assert.Equal(["", "SMT-01", "SMT-02"], page.FindAll("#equipment option").Select(x => x.GetAttribute("value") ?? "")));
+        Do(page, "#barcode", x => x.Change(lot.LotId));
+        Do(page, "form", x => x.Submit());
+        page.WaitForAssertion(() => Assert.Equal(["B 라인", "A 라인"], page.FindAll("#equipment optgroup").Select(x => x.GetAttribute("label"))));
+
+        Do(page, "#equipment", x => x.Change("SMT-02"));
+        Do(page, "#track-in", x => x.Click());
+        Wait(page, "#message", "투입:");
+        Wait(page, "table.history tbody tr", "SMT-02");
+        var board = Render<BoardPage>();
+        Wait(board, "#line-B", "OEE");
+        Assert.Equal(["line-A", "line-B"], board.FindAll("h2[id]").Select(x => x.Id));
+        Assert.DoesNotContain("OEE", Text(board, "#line-A"));   // 오늘 일하지 않은 라인
+    }
+
+    [Fact]
+    public async Task Lot_생성은_사용_중인_라인만_고른다()
+    {
+        foreach (var x in "BC") await _api.AddLineAsync(x.ToString(), x + " 라인");
+        await _api.SetLineActiveAsync("A", false);
+        var order = await StartedOrderAsync();
+        var page = Render<LotsPage>();
+        page.WaitForAssertion(() => Assert.Equal(["B", "C"], page.FindAll("#line option").Select(x => x.GetAttribute("value"))));
+        Do(page, "#order", x => x.Change(order.OrderNo));
+        Do(page, "#qty", x => x.Input("5"));
+        Do(page, "#create", x => x.Click());   // 고르지 않으면 첫 라인
+        Wait(page, "#message", "-B-0001");
+    }
+
     // ------------------------------------------------------------ 근무 달력 (EP14)
 
     [Fact]
     public async Task 근무_달력에서_휴일과_정지를_등록하면_달력이_바뀐다()
     {
+        await EquipAsync("SMT-01");
         var page = Render<CalendarPage>();   // 2026-11-30 월요일
         Wait(page, "#total", "근무 21일 · 계획 168시간");
         Assert.Equal(6, page.FindAll(".calendar .blank").Count);   // 11월 1일은 일요일
@@ -1053,7 +1157,7 @@ public sealed class WebTests : BunitContext
         Do(page, "#add-stop", x => x.Click());
         Wait(page, "#message", "사유");   // 사유가 없으면 거절
         Do(page, "#stop-reason", x => x.Change("노즐 교체"));
-        Do(page, "#stop-eq", x => x.Change("smt-01"));
+        Do(page, "#stop-eq", x => x.Change("SMT-01"));
         Do(page, "#add-stop", x => x.Click());
         Wait(page, "#message", "계획 정지를 등록했습니다");
         Assert.Contains("SMT-01", page.Find("#stops tbody tr").TextContent);

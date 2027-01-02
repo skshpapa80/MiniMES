@@ -107,6 +107,10 @@ public static class Display
         AuditAction.BomRemoved => "BOM 삭제",
         AuditAction.LabelIssued => "라벨 발행",
         AuditAction.LabelReissued => "라벨 재발행",
+        AuditAction.LineAdded => "라인 등록",
+        AuditAction.LineChanged => "라인 변경",
+        AuditAction.EquipmentChanged => "설비 변경",
+        AuditAction.EquipmentEnabled => "설비 다시 사용",
         _ => action.ToString(),
     };
 }

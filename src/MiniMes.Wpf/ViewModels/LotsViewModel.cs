@@ -2,6 +2,7 @@ using MiniMes.Contracts;
 using MiniMes.ApiClient;
 using System.Collections.ObjectModel;
 using MiniMes.Core.Common;
+using MiniMes.Core.Equipments;
 using MiniMes.Core.Materials;
 using MiniMes.Wpf.Labels;
 using MiniMes.Wpf.Mvvm;
@@ -14,7 +15,7 @@ public class LotsViewModel : PageViewModel
     private readonly LabelIssuer _labels;
     private WorkOrderDto? _targetOrder;
     private LotDto? _selected;
-    private string _lineCode = "A", _qty = "", _forecastNote = "", _labelReason = "";
+    private string _lineCode = "", _qty = "", _forecastNote = "", _labelReason = "";
     private int _request;
 
     public LotsViewModel(MesApiClient api, LabelIssuer labels)
@@ -29,11 +30,12 @@ public class LotsViewModel : PageViewModel
     public AsyncCommand LabelCommand { get; }
     public ObservableCollection<WorkOrderDto> OpenOrders { get; } = [];
     public ObservableCollection<LotDto> Lots { get; } = [];
+    public ObservableCollection<Line> Lines { get; } = [];
 
     public WorkOrderDto? TargetOrder { get => _targetOrder; set { if (Set(ref _targetOrder, value)) StartForecast(); } }
     public LotDto? Selected { get => _selected; set => Set(ref _selected, value); }
     public string LabelReason { get => _labelReason; set => Set(ref _labelReason, value); }
-    public string LineCode { get => _lineCode; set => Set(ref _lineCode, value); }
+    public string LineCode { get => _lineCode; set => Set(ref _lineCode, value ?? ""); }
     public string Qty { get => _qty; set { if (Set(ref _qty, value)) StartForecast(); } }
 
     /// <summary>이 수량으로 Lot 을 만들면 필요한 원자재 (EP19)</summary>
@@ -78,10 +80,16 @@ public class LotsViewModel : PageViewModel
         var orderNo = TargetOrder?.OrderNo;
         var orders = await _api.GetOpenOrdersAsync();
         var lots = await _api.GetLotsAsync();
+        var facilities = await _api.GetFacilitiesAsync();
+        var line = LineCode;   // 목록을 비우면 고른 값도 지워진다
 
         OpenOrders.Clear();
         foreach (var order in orders) OpenOrders.Add(order);
         TargetOrder = OpenOrders.FirstOrDefault(x => x.OrderNo == orderNo);
+
+        Lines.Clear();
+        foreach (var x in facilities.Lines.Where(x => x.IsActive)) Lines.Add(x);
+        LineCode = (Lines.FirstOrDefault(x => x.Code == line) ?? Lines.FirstOrDefault())?.Code ?? "";
 
         Lots.Clear();
         foreach (var lot in lots) Lots.Add(lot);

@@ -28,9 +28,12 @@
             <div><span>불량</span><b id="defect">@today.Defect.ToString("N0")</b></div>
         </div>
 
-        <h2>설비</h2>
+        @foreach (var line in _data.Equipments.GroupBy(x => x.LineCode).OrderBy(x => x.Key == null).ThenBy(x => x.Key))
+        {
+        var oee = today.Lines.FirstOrDefault(x => x.Code == line.Key);
+        <h2 id="line-@line.Key">@LineName(line.Key) @if (oee != null) { <b>OEE @Display.Percent(oee.Result.Oee)</b> <span>완성 @oee.FinishedGood.ToString("N0") · 불량 @oee.Defect.ToString("N0")</span> }</h2>
         <div class="equipments">
-            @foreach (var e in _data.Equipments)
+            @foreach (var e in line)
             {
                 <div id="eq-@e.Code" class="equipment @e.State.ToString().ToLowerInvariant()" @key="e.Code">
                     <b>@e.Code</b>
@@ -40,6 +43,7 @@
                 </div>
             }
         </div>
+        }
 
         <h2>진행 중인 작업지시</h2>
         <div class="orders">
@@ -67,6 +71,9 @@
         _data = data;
         Show("");
     }
+
+    private string LineName(string? code) =>
+        code == null ? "라인 미지정" : _data!.Lines.FirstOrDefault(x => x.Code == code)?.Name ?? code;
 
     private static string Since(EquipmentStatus e) => e switch
     {

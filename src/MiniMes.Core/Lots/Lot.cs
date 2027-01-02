@@ -19,6 +19,7 @@ public class LotHistory
     public required int OpSeq { get; init; }
     public required string StepCode { get; init; }
     public string? EquipmentCode { get; init; }
+    public string? LineCode { get; init; }       // 투입할 때의 라인. 설비를 나중에 옮겨도 바뀌지 않는다 (EP22)
     public required DateTime TrackInDt { get; init; }
     public DateTime? TrackOutDt { get; set; }
     public int GoodQty { get; set; }
@@ -46,7 +47,7 @@ public class Lot
 
     /// <summary>공정 투입 — 원자재가 들어가는 공정이면 쓴 원자재 Lot 도 함께 남긴다.</summary>
     public LotHistory TrackIn(int opSeq, string stepCode, string? equipment, string userId, DateTime now,
-        IReadOnlyList<MaterialUse>? materials = null)
+        IReadOnlyList<MaterialUse>? materials = null, string? line = null)
     {
         if (Status != LotStatus.Waiting)
             throw new DomainException($"Lot {LotId} 는 대기 상태가 아닙니다. (현재: {Status})");
@@ -56,7 +57,7 @@ public class Lot
         var history = new LotHistory
         {
             LotId = LotId, OpSeq = opSeq, StepCode = stepCode,
-            EquipmentCode = equipment, TrackInDt = now, TrackInUser = userId,
+            EquipmentCode = equipment, LineCode = line, TrackInDt = now, TrackInUser = userId,
         };
         _histories.Add(history);
         foreach (var use in materials ?? [])

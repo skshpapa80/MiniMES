@@ -127,6 +127,16 @@ public sealed class SqlServerTests : IDisposable
         Assert.Equal(new DateOnly(2026, 12, 21), (await db.MaterialLots.SingleAsync()).ReceivedOn);
     }
 
+    [LocalDbFact]
+    public async Task 쓰던_라인을_등록하고_지난_이력에도_라인을_채운다()
+    {
+        await using var db = NewDb();
+        await db.GetService<IMigrator>().MigrateAsync("AddLabels");
+        await db.Database.ExecuteSqlRawAsync(DatabaseTests.OldLots.Replace("'A라인'", "N'A라인'"));
+        await db.Database.MigrateAsync();
+        await DatabaseTests.CheckOldLotsAsync(db);
+    }
+
     // ------------------------------------------------------------ 데이터 옮기기
 
     private async Task FillSqliteAsync()
@@ -136,7 +146,7 @@ public sealed class SqlServerTests : IDisposable
         db.Items.Add(NewItem("RM-칩"));
         (await db.DefectCodes.SingleAsync(x => x.Code == "ETC")).IsActive = false;   // 기준정보를 고친 것도 옮겨져야 한다
         db.Users.Add(new User { UserId = "kim", UserName = "김관리", Role = UserRole.Manager });
-        db.Equipments.Add(new Equipment { Code = "SMT-01", Name = "SMT 1호기" });
+        db.Equipments.Add(new Equipment { Code = "SMT-01", Name = "SMT 1호기", LineCode = "A" });
         db.EquipmentEvents.Add(new EquipmentEvent
         {
             EquipmentCode = "SMT-01", MessageId = Guid.NewGuid(), Type = EquipmentEventType.Fault,
@@ -154,7 +164,7 @@ public sealed class SqlServerTests : IDisposable
         order.Release();
         order.Start(Now);
         var lot = new Lot { LotId = "L1", OrderNo = "WO-1", ItemCode = "FG-100", Qty = 50 };
-        lot.TrackIn(10, "SMT", "SMT-01", "kim", Now, [new(material, 50)]);
+        lot.TrackIn(10, "SMT", "SMT-01", "kim", Now, [new(material, 50)], "A");
         lot.TrackOut([new("SOLDER", 2)], "kim", Now.AddMinutes(5), false);
         db.AddRange(material, order, lot);
         await db.SaveChangesAsync();

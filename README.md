@@ -45,6 +45,7 @@
 - **POP** — 바코드 스캔으로 투입·완료. 웹 POP 에서는 스캐너 대신 휴대폰 카메라로 QR 라벨을 읽을 수 있고, 제품 Lot 과 원자재 Lot 을 번호로 구분해 알맞은 칸에 넣음 (HTTPS 나 localhost 필요)
 - **대시보드** — 작업지시 현황과 OEE(가동률 × 성능 × 품질)
 - **실시간 현황판** — 저장되는 순간 SignalR 로 알려 현장 TV 화면(`/board`), 웹·WPF 대시보드가 스스로 갱신. 끊어지면 표시하고 자동 재연결
+- **라인과 설비 관리** — 라인 아래에 설비를 등록·이동·사용 중지(웹, WPF). 투입·공정 루트·계획 정지에서는 등록한 설비만 고를 수 있고, 현황판과 OEE 를 라인별로 보여 줌. 설비를 옮겨도 지난 실적은 옛 라인에 남음
 - **설비 연결** — 설비가 MQTT(웹과 같은 포트의 `/mqtt`)로 투입·완료·고장을 직접 전송. 설비별 키, 저장 후 수신 확인, 중복 제거, 거절 기록, 연결 상태 (OPC UA 는 구현하지 않음)
 - **근무 달력** — 요일별 근무 시간, 휴식, 휴일·특근, 설비별 계획 정지. OEE 는 이 계획 시간 안에서만 계산 (자정을 넘기는 근무조는 지원하지 않음)
 - **로그인과 권한** — 관리자/작업자, 5회 실패 시 5분 잠금, 계정 차단 즉시 반영
@@ -73,16 +74,16 @@ MiniMes.slnx
 │  ├─ MiniMes.Contracts            서버와 화면이 주고받는 DTO, JSON 규칙
 │  ├─ MiniMes.Api                  ASP.NET Core Web API 서버 + MQTT 수신 + 엑셀 보고서 + 관리 명령(사용자, 설비, DB 이전, 백업)
 │  ├─ MiniMes.ApiClient            API 호출 코드와 QR 그리기 (WPF, Blazor 공용)
-│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 품목, BOM 관리, 원자재, 라벨, 품질 분석, 대시보드, 현황판, 일일 보고서, 설비, 근무 달력, 변경 기록)
-│  ├─ MiniMes.Wpf                  WPF 화면 (품목 관리, 공정 루트, BOM 관리, 원자재, 작업지시, Lot 관리, POP, 대시보드)
+│  ├─ MiniMes.Web                  Blazor Server 웹 화면 (작업지시, Lot 관리, POP, 품목, BOM 관리, 원자재, 라벨, 품질 분석, 대시보드, 현황판, 일일 보고서, 라인·설비, 근무 달력, 변경 기록)
+│  ├─ MiniMes.Wpf                  WPF 화면 (품목 관리, 라인·설비, 공정 루트, BOM 관리, 원자재, 작업지시, Lot 관리, POP, 대시보드)
 │  ├─ MiniMes.Simulator            설비 시뮬레이터 (MQTT 로 신호를 보내는 콘솔 프로그램)
 │  └─ Shared                       Api 와 Web 이 함께 쓰는 코드 (HTTPS 강제, Windows 서비스와 로그)
 ├─ tests/
-│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태·고장 시간·상태 규칙·Lot 번호 구분 단위 테스트 74개
-│  ├─ MiniMes.Infrastructure.Tests SQLite 와 SQL Server(LocalDB) 테스트 18개
-│  ├─ MiniMes.Wpf.Tests            ViewModel·라벨 테스트 88개 (API 서버를 메모리에 띄워 HTTP 로 연결)
-│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·라벨·품질·근무 달력·실시간 알림·설비 연결·DB 준비·백업·보고서 테스트 93개
-│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 57개 (bUnit)
+│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태·고장 시간·상태 규칙·Lot 번호 구분 단위 테스트 78개
+│  ├─ MiniMes.Infrastructure.Tests SQLite 와 SQL Server(LocalDB) 테스트 20개
+│  ├─ MiniMes.Wpf.Tests            ViewModel·라벨 테스트 93개 (API 서버를 메모리에 띄워 HTTP 로 연결)
+│  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·라벨·품질·근무 달력·실시간 알림·라인과 설비·설비 연결·DB 준비·백업·보고서 테스트 102개
+│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 61개 (bUnit)
 └─ deploy/                         배포 스크립트와 안내
 ```
 
@@ -101,6 +102,7 @@ MiniMes.slnx
 | `Labels/Label.cs` | 라벨에 적을 내용, 라벨 발행 기록 | TB_LABEL_ISSUE |
 | `Quality/Defect.cs` | 불량 코드, Lot 불량 기록, 불량 합계 규칙 `DefectRules` | TB_DEFECT_CODE, TB_LOT_DEFECT |
 | `Calendar/WorkCalendar.cs` | 근무 시간·휴식·휴일·계획 정지, 계획 구간 만들기 | TB_WORK_PATTERN, TB_WORK_BREAK, TB_SPECIAL_DAY, TB_PLANNED_STOP |
+| `Equipments/Line.cs` | 라인(설비의 상위), 쓸 수 있는 설비 찾기 | TB_LINE |
 | `Equipments/Equipment.cs` | 설비와 키, 설비가 보내는 메시지, 받은 신호 | TB_EQUIPMENT, TB_EQUIPMENT_EVENT |
 | `Abstractions/Repositories.cs` | 리포지토리 · UnitOfWork 인터페이스 | |
 
@@ -176,7 +178,7 @@ SQL Server 를 쓰려면 `appsettings.json` 이나 환경 변수에 아래 값�
 dotnet run --project src/MiniMes.Api -- user add <아이디> <이름> <Manager|Operator>
 dotnet run --project src/MiniMes.Api -- user password <아이디>
 dotnet run --project src/MiniMes.Api -- user disable <아이디>
-dotnet run --project src/MiniMes.Api -- equipment add <설비 코드> <이름>
+dotnet run --project src/MiniMes.Api -- equipment add <설비 코드> <이름> <라인>
 dotnet run --project src/MiniMes.Api -- equipment key <설비 코드>
 dotnet run --project src/MiniMes.Api -- equipment disable <설비 코드>
 dotnet run --project src/MiniMes.Api -- migrate
@@ -185,9 +187,11 @@ dotnet run --project src/MiniMes.Api -- import <SQLite 파일>
 dotnet run --project src/MiniMes.Api -- backup <파일>
 ```
 
+설비는 화면에서 등록할 수 있습니다. `equipment add` 와 `equipment key` 는 MES 에 직접 신호를 보내는 설비의 키를 정할 때만 씁니다.
+
 ## 설비 시뮬레이터
 
-진짜 설비가 없어도 설비 연결을 시험할 수 있습니다. 먼저 관리 명령으로 `SMT-01`, `ASSY-01`, `INSP-01` 을 등록합니다. (키는 16자 이상, 따로 입력)
+진짜 설비가 없어도 설비 연결을 시험할 수 있습니다. 먼저 관리 명령으로 `SMT-01`, `ASSY-01`, `INSP-01` 을 라인 `A` 에 등록합니다. (키는 16자 이상, 따로 입력)
 서버를 켠 뒤 시뮬레이터를 실행하고 등록한 키를 입력합니다.
 
 ```bash

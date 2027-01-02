@@ -76,6 +76,41 @@ public sealed class DatabaseTests : IDisposable
     internal const string MaterialLotRow = "INSERT INTO TB_MATERIAL_LOT (MAT_LOT_ID, ITEM_CD, RECEIVED_QTY, RECEIVED_DT, REMAIN_QTY) "
         + "VALUES ('M261221-0001', 'RM-PCB', 100, '2026-12-21 23:59:59', 60)";
 
+    /// <summary>EP21 까지 쓰던 DB: 라인은 Lot 번호에만 있고, 등록하지 않은 설비로도 투입했다.</summary>
+    internal const string OldLots = """
+        INSERT INTO TB_WORK_ORDER (ORDER_NO, ITEM_CD, GOAL_QTY, STATE_FLAG, GOOD_QTY, DEFECT_QTY, VERSION) VALUES ('WO-1', 'FG-100', 100, 'InProgress', 0, 0, 0);
+        INSERT INTO TB_LOT (LOT_ID, ORDER_NO, ITEM_CD, QTY, STATUS, CUR_OP_SEQ) VALUES
+            ('L261221-A-0001', 'WO-1', 'FG-100', 10, 'Waiting', 10), ('L261221-B12-0001', 'WO-1', 'FG-100', 10, 'Waiting', 10),
+            ('L261221-B12-0002', 'WO-1', 'FG-100', 10, 'Waiting', 0), ('ODD', 'WO-1', 'FG-100', 10, 'Waiting', 10);
+        INSERT INTO TB_LOT_HISTORY (LOT_ID, OP_SEQ, STEP_CD, EQP_CD, TRACK_IN_DT, GOOD_QTY, DEFECT_QTY) VALUES
+            ('L261221-A-0001', 10, 'SMT', 'A라인', '2026-12-21 09:00:00', 0, 0), ('L261221-B12-0001', 10, 'SMT', 'SMT-01', '2026-12-21 09:00:00', 0, 0),
+            ('ODD', 10, 'SMT', NULL, '2026-12-21 09:00:00', 0, 0);
+        INSERT INTO TB_EQUIPMENT (EQP_CD, EQP_NM, KEY_HASH, STAMP, IS_ACTIVE) VALUES ('SMT-01', 'SMT', 'hash', 'stamp', 1);
+        """;
+
+    internal static async Task CheckOldLotsAsync(MesDbContext db)
+    {
+        Assert.Equal([("A", "A 라인", true), ("B12", "B12 라인", true)], (await new EfLineRepository(db).ListAsync()).Select(x => (x.Code, x.Name, x.IsActive)));
+        var lots = (await db.Lots.Include(x => x.Histories).AsNoTracking().ToListAsync()).SelectMany(x => x.Histories).ToDictionary(x => x.LotId);
+        Assert.Equal(("A라인", "A"), (lots["L261221-A-0001"].EquipmentCode, lots["L261221-A-0001"].LineCode));   // 잘못 적은 설비도 지우지 않는다
+        Assert.Equal("B12", lots["L261221-B12-0001"].LineCode);
+        Assert.Null(lots["ODD"].LineCode);
+        var equipment = await db.Equipments.SingleAsync();
+        Assert.Equal((null, "hash", true), (equipment.LineCode, equipment.KeyHash, equipment.IsActive));   // 연결하던 설비는 그대로 연결된다
+    }
+
+    [Fact]
+    public async Task 쓰던_라인을_등록하고_지난_이력에도_라인을_채운다()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new MesDbContext(new DbContextOptionsBuilder<MesDbContext>().UseSqlite(connection).Options);
+        await db.GetService<IMigrator>().MigrateAsync("AddLabels");
+        await db.Database.ExecuteSqlRawAsync(OldLots);
+        await db.Database.MigrateAsync();
+        await CheckOldLotsAsync(db);
+    }
+
     [Fact]
     public async Task 새_품목을_저장하고_다시_읽는다()
     {

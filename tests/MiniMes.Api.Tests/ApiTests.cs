@@ -80,6 +80,11 @@ public sealed class ApiTests : IDisposable
     private static async Task<string> DetailAsync(HttpResponseMessage r) =>
         (await r.Content.ReadFromJsonAsync<Problem>())!.Detail!;
 
+    private async Task EquipAsync(params string[] codes)
+    {
+        foreach (var code in codes) await _api.AddEquipmentAsync(code, code, "A");
+    }
+
     private record Problem(string? Detail);
 
     private static DefectCount[] D(int n) => n == 0 ? [] : [new("SOLDER", n)];   // 불량 n개 (EP13: 코드별)
@@ -102,6 +107,7 @@ public sealed class ApiTests : IDisposable
         var order = await StartedOrderAsync();
         Assert.True(order is { State: WorkOrderState.InProgress, CanReport: true, CanRelease: false });
 
+        await EquipAsync("EQ-1");
         var lot = await _api.CreateLotAsync(order.OrderNo, "a", 50);
         for (var i = 0; i < 3; i++)
         {
@@ -178,6 +184,7 @@ public sealed class ApiTests : IDisposable
     public async Task 여러_라인이_동시에_만들어도_목표를_넘지_않는다()
     {
         var order = await StartedOrderAsync(goal: 100);
+        foreach (var line in "BCDEF") await _api.AddLineAsync(line.ToString(), line + " 라인");
         await Task.WhenAll("ABCDEF".Select(async line =>
         {
             try { await _api.CreateLotAsync(order.OrderNo, line.ToString(), 40); } catch (ApiException) { }
@@ -225,7 +232,7 @@ public sealed class ApiTests : IDisposable
     private static readonly string[] GetUrls =
         ["/api/items", "/api/items/producible", "/api/routes", "/api/routes/steps?routeCode=R", "/api/orders", "/api/orders/open",
          "/api/lots", "/api/lots/scan?barcode=A", "/api/dashboard?date=2026-11-30", "/api/board", "/api/equipment",
-         "/api/items/FG-100/bom", "/api/items/FG-100/forecast?qty=1", "/api/materials", "/api/materials/A/trace", "/api/labels?code=A",
+         "/api/facilities", "/api/items/FG-100/bom", "/api/items/FG-100/forecast?qty=1", "/api/materials", "/api/materials/A/trace", "/api/labels?code=A",
          "/api/defect-codes", "/api/quality?from=2026-11-30&to=2026-11-30",
          "/api/reports/daily?date=2026-11-30", "/api/reports/daily/excel?date=2026-11-30",
          "/api/calendar?from=2026-11-01&to=2026-11-30"];
@@ -247,6 +254,9 @@ public sealed class ApiTests : IDisposable
         ("/api/calendar/breaks", """{"name":"A","start":"15:00:00","end":"15:10:00"}"""),
         ("/api/calendar/days", """{"date":"2026-12-25","name":"A","start":null,"end":null}"""),
         ("/api/calendar/stops", """{"from":"2026-12-01T09:00:00","to":"2026-12-01T10:00:00","equipment":null,"reason":"A"}"""),
+        ("/api/lines", """{"code":"A","name":"A"}"""), ("/api/lines/A/name", """{"name":"A"}"""), ("/api/lines/A/active", """{"active":true}"""),
+        ("/api/equipment", """{"code":"A1","name":"A","lineCode":"A"}"""), ("/api/equipment/A1/active", """{"active":true}"""),
+        ("/api/equipment/A1/change", """{"seenLine":null,"name":"A","lineCode":"A"}"""),
     ];
 
     private static readonly (string Url, string Json)[] WorkerPosts =
@@ -493,6 +503,7 @@ public sealed class ApiTests : IDisposable
         Assert.Equal(200, (await _api.GetMaterialLotsAsync("RM-PCB")).Single().RemainingQty);
 
         var worker = await LoginAsync(_factory, _factory.CreateClient(), "worker");
+        await EquipAsync("SMT-01");
         info = await worker.TrackInAsync(lotId, "SMT-01", [pcb.MaterialLotId.ToLowerInvariant(), chip1.MaterialLotId, chip2.MaterialLotId]);
         Assert.Equal([(10, pcb.MaterialLotId, 50), (10, chip1.MaterialLotId, 30), (10, chip2.MaterialLotId, 70)],
             info.Lot.Materials.Select(x => (x.OpSeq, x.MaterialLotId, x.Qty)).OrderBy(x => x.MaterialLotId));
@@ -887,6 +898,7 @@ public sealed class ApiTests : IDisposable
         var order = await StartedOrderAsync();
         await _api.CreateOrderAsync("FG-100", 10);   // 시작하지 않은 지시
         var lot = await _api.CreateLotAsync(order.OrderNo, "A", 50);
+        await EquipAsync("SMT-01");
         await _api.TrackInAsync(lot.LotId, "smt-01");
         var board = await _api.GetBoardAsync();
         Assert.Equal((order.OrderNo, "센서 모듈", 100), (board.Orders.Single().OrderNo, board.Orders[0].ItemName, board.Orders[0].GoalQty));

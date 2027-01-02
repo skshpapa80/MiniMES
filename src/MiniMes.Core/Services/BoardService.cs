@@ -17,10 +17,10 @@ public enum EquipmentState
 
 /// <summary>
 /// 설비 한 대의 지금. Since 는 고장이면 고장 난 시각, 가동이면 투입 시각, 대기면 마지막 완료 시각.
-/// Online 은 MES 에 직접 연결하는 설비만 값이 있다.
+/// Online 은 MES 에 직접 연결하는 설비만 값이 있다. LineCode 는 지금 속한 라인. (EP22)
 /// </summary>
 public record EquipmentStatus(string Code, EquipmentState State, string? Detail, string? LotId, int Qty, DateTime? Since,
-    bool? Online = null);
+    bool? Online = null, string? LineCode = null);
 
 public record BoardOrder(string OrderNo, string ItemName, int GoalQty, int GoodQty, int DefectQty)
 {
@@ -28,11 +28,11 @@ public record BoardOrder(string OrderNo, string ItemName, int GoalQty, int GoodQ
 }
 
 /// <summary>현황판 한 장에 필요한 모든 것</summary>
-public record BoardData(DashboardData Today, IReadOnlyList<EquipmentStatus> Equipments, IReadOnlyList<BoardOrder> Orders);
+public record BoardData(DashboardData Today, IReadOnlyList<EquipmentStatus> Equipments, IReadOnlyList<BoardOrder> Orders, IReadOnlyList<Line> Lines);
 
 /// <summary>현장 TV 에 띄울 지금 상태 (EP15)</summary>
 public class BoardService(DashboardService dashboard, ILotRepository lots, IWorkOrderRepository orders,
-    IItemRepository items, ICalendarRepository calendars, IEquipmentRepository equipments, IEquipmentConnections connections,
+    IItemRepository items, ICalendarRepository calendars, ILineRepository lines, IEquipmentRepository equipments, IEquipmentConnections connections,
     TimeProvider clock)
 {
     private const int RecentDays = 7;   // 이 기간에 쓴 설비를 보여 준다
@@ -49,7 +49,8 @@ public class BoardService(DashboardService dashboard, ILotRepository lots, IWork
             StatusOf(recent, await calendars.GetAsync(), names, now, (await equipments.ListAsync()).Where(x => x.IsActive).ToList())
                 .Select(x => x.Online == null ? x : x with { Online = connections.IsOnline(x.Code) }).ToList(),
             open.Select(x => new BoardOrder(x.OrderNo, names.GetValueOrDefault(x.ItemCode, x.ItemCode),
-                x.GoalQty, x.GoodQty, x.DefectQty)).ToList());
+                x.GoalQty, x.GoodQty, x.DefectQty)).ToList(),
+            await lines.ListAsync());
     }
 
     public static IReadOnlyList<EquipmentStatus> StatusOf(IReadOnlyList<Lot> recent, WorkCalendar calendar,
@@ -60,7 +61,12 @@ public class BoardService(DashboardService dashboard, ILotRepository lots, IWork
             .Where(x => x.History.EquipmentCode != null).ToLookup(x => x.History.EquipmentCode!);
         return runs.Select(g => g.Key).Union(machines.Keys)   // 최근에 쓴 설비 + 등록된 설비
             .OrderBy(code => runs[code].Select(x => x.History.OpSeq).DefaultIfEmpty(int.MaxValue).Min()).ThenBy(code => code)
-            .Select(code => Status(code) with { Online = machines.ContainsKey(code) ? false : null }).ToList();
+            .Select(code => Status(code) with
+            {
+                Online = machines.GetValueOrDefault(code) is { HasKey: true } ? false : null,
+                // 등록하지 않은 설비(EP22 이전 기록)는 마지막으로 일한 라인에 보여 준다
+                LineCode = machines.GetValueOrDefault(code)?.LineCode ?? runs[code].Select(x => x.History).MaxBy(x => x.TrackInDt)?.LineCode,
+            }).ToList();
 
         EquipmentStatus Status(string code)
         {

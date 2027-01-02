@@ -30,7 +30,7 @@
     }
 
     <div class="actions big">
-        <label>설비 <input id="equipment" maxlength="30" @bind="_equipment" /></label>
+        <label>설비 <EquipmentSelect Id="equipment" @bind-Value="_equipment" Items="_equipments" Empty="(설비 없음)" FirstLine="@LotLine" /></label>
         <button id="track-in" disabled="@(!CanTrackIn)" @onclick='() => TrackAsync("투입", id => Api.TrackInAsync(id, _equipment, MaterialIds()))'>투입</button>
         <button id="track-out" disabled="@(!CanTrackOut)" @onclick='() => TrackAsync("완료", id => Api.TrackOutAsync(id, Defects()))'>완료</button>
     </div>
@@ -61,6 +61,7 @@
     private LotInfoDto? _info;
     private string _barcode = "", _equipment = "", _materials = "";
     private List<DefectInput> _defects = [];
+    private IReadOnlyList<EquipmentItem> _equipments = [];
 
     /// <summary>불량 코드 하나의 입력칸</summary>
     private sealed class DefectInput(string code, string name)
@@ -70,13 +71,17 @@
         public int? Qty { get; set; }
     }
 
+    private string? LotLine => _info == null ? null : LotIdGenerator.LineOf(_info.Lot.LotId);   // 이 Lot 의 라인을 목록 맨 위에
     private bool NeedsMaterial => _info is { Lot.Status: LotStatus.Waiting, Needs.Count: > 0 };
     private bool CanTrackIn => !Busy && _info is { Lot.Status: LotStatus.Waiting, Next: not null };
     private bool CanTrackOut => !Busy && _info?.Lot.Status == LotStatus.Running;
 
     // 사용 중인 불량 코드만 입력칸으로 보여 준다
-    protected override async Task LoadAsync() =>
+    protected override async Task LoadAsync()
+    {
         _defects = (await Api.GetDefectCodesAsync()).Where(x => x.IsActive).Select(x => new DefectInput(x.Code, x.Name)).ToList();
+        _equipments = (await Api.GetFacilitiesAsync()).Equipments;
+    }
 
     private DefectCount[] Defects() =>
         _defects.Where(x => x.Qty is not null and not 0).Select(x => new DefectCount(x.Code, x.Qty!.Value)).ToArray();

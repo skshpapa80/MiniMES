@@ -5,6 +5,7 @@ using System.Text.Json;
 using MiniMes.Contracts;
 using MiniMes.Core.Audit;
 using MiniMes.Core.Calendar;
+using MiniMes.Core.Equipments;
 using MiniMes.Core.Materials;
 using MiniMes.Core.Quality;
 using MiniMes.Core.Items;
@@ -150,6 +151,20 @@ public class MesApiClient(HttpClient http, ApiSession? session = null)
 
     // 설비 (EP16)
     public Task<EquipmentOverview> GetEquipmentAsync() => GetAsync<EquipmentOverview>("api/equipment");
+
+    // 라인 · 설비 등록 (EP22)
+    public Task<FacilityData> GetFacilitiesAsync() => GetAsync<FacilityData>("api/facilities");
+    public Task<Line> AddLineAsync(string code, string name) => PostAsync<Line>("api/lines", new AddLineRequest(code, name));
+    public Task<Line> RenameLineAsync(string code, string name) =>
+        PostAsync<Line>($"api/lines/{Uri.EscapeDataString(code)}/name", new RenameRequest(name));
+    public Task<Line> SetLineActiveAsync(string code, bool active) =>
+        PostAsync<Line>($"api/lines/{Uri.EscapeDataString(code)}/active", new SetActiveRequest(active));
+    public Task<EquipmentItem> AddEquipmentAsync(string code, string name, string lineCode) =>
+        PostAsync<EquipmentItem>("api/equipment", new AddEquipmentRequest(code, name, lineCode));
+    public Task<EquipmentItem> ChangeEquipmentAsync(EquipmentItem seen, string name, string lineCode) =>
+        PostAsync<EquipmentItem>($"api/equipment/{Uri.EscapeDataString(seen.Code)}/change", new ChangeEquipmentRequest(seen.LineCode, name, lineCode));
+    public Task<EquipmentItem> SetEquipmentActiveAsync(string code, bool active) =>
+        PostAsync<EquipmentItem>($"api/equipment/{Uri.EscapeDataString(code)}/active", new SetActiveRequest(active));
 
     // 감사 로그 (관리자)
     public Task<IReadOnlyList<AuditLog>> GetAuditAsync(DateTime date, string? userId = null) =>

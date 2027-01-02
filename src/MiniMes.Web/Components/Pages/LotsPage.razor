@@ -46,10 +46,17 @@
                 }
             </select>
         </label>
-        <label>라인 코드 * <input id="line" maxlength="3" @bind="_line" /></label>
+        <label>라인 *
+            <select id="line" @bind="_line">
+                @foreach (var line in _lines)
+                {
+                    <option value="@line.Code">@line.Code · @line.Name</option>
+                }
+            </select>
+        </label>
         <label>수량 * <input id="qty" type="number" min="1" @bind="_qty" @bind:event="oninput" @bind:after="ForecastAsync" /></label>
         <ForecastList Items="_forecast" />
-        <button id="create" class="primary" disabled="@(Busy || _orderNo == "" || _qty == null)" @onclick="CreateAsync">생성</button>
+        <button id="create" class="primary" disabled="@(Busy || _orderNo == "" || _line == "" || _qty == null)" @onclick="CreateAsync">생성</button>
     </aside>
     }
 </div>
@@ -57,9 +64,10 @@
 @code {
     private IReadOnlyList<LotDto> _lots = [];
     private IReadOnlyList<WorkOrderDto> _orders = [];
+    private IReadOnlyList<Line> _lines = [];
     private string? _selectedId;
     private LotDto? Selected => _lots.FirstOrDefault(x => x.LotId == _selectedId);
-    private string _orderNo = "", _line = "A";
+    private string _orderNo = "", _line = "";
     private int? _qty;
     private IReadOnlyList<MaterialForecast>? _forecast;
     private int _request;
@@ -69,6 +77,8 @@
     {
         _orders = await Api.GetOpenOrdersAsync();
         _lots = await Api.GetLotsAsync();
+        _lines = (await Api.GetFacilitiesAsync()).Lines.Where(x => x.IsActive).ToList();
+        if (_lines.All(x => x.Code != _line)) _line = _lines.FirstOrDefault()?.Code ?? "";
         if (_orders.All(x => x.OrderNo != _orderNo)) _orderNo = "";
     }
 

@@ -72,6 +72,15 @@ public record RegisterDefectCodeRequest(string Code, string Name);
 
 public record SetActiveRequest(bool Active);
 
+public record AddLineRequest(string Code, string Name);
+
+public record RenameRequest(string Name);
+
+public record AddEquipmentRequest(string Code, string Name, string LineCode);
+
+/// <summary>SeenLine = 사용자가 화면에서 보고 있던 라인. 라인을 정한 적이 없으면 null.</summary>
+public record ChangeEquipmentRequest(string? SeenLine, string Name, string LineCode);
+
 public record SetPatternRequest(DayOfWeek Day, bool IsWorking, TimeOnly Start, TimeOnly End);
 
 public record AddBreakRequest(string Name, TimeOnly Start, TimeOnly End);

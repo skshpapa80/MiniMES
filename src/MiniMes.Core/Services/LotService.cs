@@ -1,6 +1,7 @@
 using MiniMes.Core.Abstractions;
 using MiniMes.Core.Audit;
 using MiniMes.Core.Common;
+using MiniMes.Core.Equipments;
 using MiniMes.Core.Items;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Materials;
@@ -17,6 +18,7 @@ public record LotInfo(Lot Lot, Item Product, RouteStep? Current, RouteStep? Next
 public class LotService(
     ILotRepository lots, IWorkOrderRepository orders, IItemRepository items,
     IRouteRepository routes, IBomRepository boms, IMaterialLotRepository materials, IDefectCodeRepository defectCodes,
+    ILineRepository lines, IEquipmentRepository equipments,
     AuditTrail audit, IUnitOfWork unitOfWork, TimeProvider clock)
 {
     private DateTime Now => clock.GetLocalNow().DateTime;
@@ -41,9 +43,9 @@ public class LotService(
 
     public async Task<Lot> CreateAsync(string orderNo, string lineCode, int qty)
     {
-        var line = lineCode.Trim();
-        if (line.Length is < 1 or > 3 || !line.All(char.IsAsciiLetterOrDigit))
-            throw new DomainException("라인 코드는 영문·숫자 1~3자로 입력하세요.");
+        var line = lineCode.Trim().ToUpperInvariant();
+        if (await lines.FindAsync(line) is not { IsActive: true })
+            throw new DomainException($"사용할 수 없는 라인 코드입니다: {line}. 등록한 라인을 고르세요.");
         if (qty <= 0) throw new DomainException("Lot 수량은 1 이상이어야 합니다.");
 
         var order = await GetRunningOrderAsync(orderNo);
@@ -83,8 +85,9 @@ public class LotService(
         var step = info.Next ?? throw new DomainException("다음 공정이 없습니다. 공정 루트를 확인하세요.");
         await GetRunningOrderAsync(lot.OrderNo);
 
-        var eqp = string.IsNullOrWhiteSpace(equipment) ? step.EquipmentCode : equipment.Trim().ToUpperInvariant();
-        if (eqp?.Length > 30) throw new DomainException("설비 코드는 30자 이하로 입력하세요.");
+        // 설비가 정해지면 라인도 정해진다. 설비 없이 하는 공정은 Lot 번호의 라인을 쓴다.
+        var machine = await equipments.FindUsableAsync(string.IsNullOrWhiteSpace(equipment) ? step.EquipmentCode : equipment);
+        var line = machine?.LineCode ?? LotIdGenerator.LineOf(lot.LotId);
         // BOM 에 이 공정의 원자재가 있으면, 스캔한 원자재 Lot 에서 필요한 만큼 나눠 쓴다.
         var bom = (await boms.ListAsync(lot.ItemCode)).Where(x => x.OpSeq == step.OpSeq).ToList();
         var scanned = new List<MaterialLot>();
@@ -95,9 +98,9 @@ public class LotService(
         }
         var uses = MaterialAllocator.Allocate(bom, lot.Qty, scanned);
 
-        lot.TrackIn(step.OpSeq, step.OpCode, eqp, audit.UserId, TimeOf(lot, at), uses);
+        lot.TrackIn(step.OpSeq, step.OpCode, machine?.Code, audit.UserId, TimeOf(lot, at), uses, line);
         var used = uses.Count == 0 ? "" : ", 원자재 " + string.Join(" ", uses.Select(x => $"{x.Lot.MaterialLotId}×{x.Qty}"));
-        await audit.WriteAsync(AuditAction.TrackIn, lot.LotId, $"{step.OpSeq} {step.OpCode}, 설비 {eqp ?? "-"}{used}");
+        await audit.WriteAsync(AuditAction.TrackIn, lot.LotId, $"{step.OpSeq} {step.OpCode}, {line ?? "-"} 라인, 설비 {machine?.Code ?? "-"}{used}");
         await unitOfWork.SaveChangesAsync();   // 이력, 투입 원자재, 원자재 잔량, 기록을 한 번에 저장
         return await GetInfoAsync(lot);
     }

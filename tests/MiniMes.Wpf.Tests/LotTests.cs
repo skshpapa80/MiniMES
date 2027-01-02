@@ -1,3 +1,4 @@
+using MiniMes.Core.Equipments;
 using MiniMes.Contracts;
 using MiniMes.Core.Quality;
 using Microsoft.EntityFrameworkCore;
@@ -353,6 +354,7 @@ public sealed class LotTests : IDisposable
     [Fact]
     public async Task 다른_라인에서_동시에_만들어도_목표를_넘지_않는다()
     {
+        await _server.OtherTerminalAsync<FacilityService, Line>(s => s.AddLineAsync("B", "B 라인"));
         var order = await StartedOrderAsync(goal: 100);
         var vm = await OpenLotsAsync();
         vm.TargetOrder = vm.OpenOrders.Single();

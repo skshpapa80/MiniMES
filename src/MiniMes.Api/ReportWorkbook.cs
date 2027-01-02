@@ -19,6 +19,11 @@ public static class ReportWorkbook
             ("작업지시", 18, null, x => x.OrderNo), ("품목", 12, null, x => x.ItemCode), ("품목 이름", 18, null, x => x.ItemName),
             ("목표", 10, Count, x => x.GoalQty), ("양품", 10, Count, x => x.Good), ("불량", 10, Count, x => x.Defect),
             ("누계 양품", 11, Count, x => x.TotalGood), ("누계 불량", 11, Count, x => x.TotalDefect), ("달성률", 10, Rate, x => x.Progress));
+        Table(book, "라인", r.Day.Lines,
+            ("라인", 16, null, x => x.Code), ("이름", 18, null, x => x.Name), ("계획(분)", 11, Count, x => x.PlannedMinutes),
+            ("가동(분)", 11, Count, x => x.RunMinutes), ("가동률", 10, Rate, x => Cell(x.Result.Availability)),
+            ("성능", 10, Rate, x => Cell(x.Result.Performance)), ("품질", 10, Rate, x => Cell(x.Result.Quality)),
+            ("OEE", 10, Rate, x => Cell(x.Result.Oee)), ("완성", 10, Count, x => x.FinishedGood), ("불량", 10, Count, x => x.Defect));
         Table(book, "설비", r.Day.Equipments,
             ("설비", 16, null, x => x.Code), ("계획(분)", 11, Count, x => x.PlannedMinutes), ("가동(분)", 11, Count, x => x.RunMinutes),
             ("가동률", 10, Rate, x => Cell(x.Result.Availability)), ("성능", 10, Rate, x => Cell(x.Result.Performance)),

@@ -32,6 +32,24 @@ public static class Endpoints
             s.RegisterStepAsync(r.RouteCode, r.OpSeq, r.OpCode, r.OpName, r.Equipment, r.IsInspection, r.StdSeconds)).RequireAuthorization(Auth.ManagerOnly);
     }
 
+    /// <summary>라인과 설비 등록 (EP22). 목록은 작업자도 본다. POP 에서 설비를 골라야 한다.</summary>
+    public static void MapFacilities(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/facilities", (FacilityService s) => s.GetAsync());
+
+        var lines = app.MapGroup("/api/lines").RequireAuthorization(Auth.ManagerOnly);
+        lines.MapPost("/", (AddLineRequest r, FacilityService s) => s.AddLineAsync(r.Code, r.Name));
+        lines.MapPost("/{code}/name", (string code, RenameRequest r, FacilityService s) => s.RenameLineAsync(code, r.Name));
+        lines.MapPost("/{code}/active", (string code, SetActiveRequest r, FacilityService s) => s.SetLineActiveAsync(code, r.Active));
+
+        // 키를 받는 주소는 없다. MES 에 직접 연결할 설비의 키는 서버 PC 의 관리 명령으로만 정한다.
+        var equipment = app.MapGroup("/api/equipment").RequireAuthorization(Auth.ManagerOnly);
+        equipment.MapPost("/", (AddEquipmentRequest r, FacilityService s) => s.AddEquipmentAsync(r.Code, r.Name, r.LineCode));
+        equipment.MapPost("/{code}/change", (string code, ChangeEquipmentRequest r, FacilityService s) =>
+            s.ChangeEquipmentAsync(code, r.SeenLine, r.Name, r.LineCode));
+        equipment.MapPost("/{code}/active", (string code, SetActiveRequest r, FacilityService s) => s.SetEquipmentActiveAsync(code, r.Active));
+    }
+
     public static void MapWorkOrders(this IEndpointRouteBuilder app)
     {
         var orders = app.MapGroup("/api/orders");

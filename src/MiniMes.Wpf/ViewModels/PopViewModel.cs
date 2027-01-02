@@ -1,9 +1,11 @@
 using MiniMes.Contracts;
 using MiniMes.ApiClient;
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 using MiniMes.Core.Common;
 using MiniMes.Core.Lots;
 using MiniMes.Core.Quality;
+using MiniMes.Core.Services;
 using MiniMes.Wpf.Mvvm;
 
 namespace MiniMes.Wpf.ViewModels;
@@ -47,7 +49,8 @@ public class PopViewModel : PageViewModel
         set { if (Set(ref _barcode, value)) CommandManager.InvalidateRequerySuggested(); }
     }
 
-    public string Equipment { get => _equipment; set => Set(ref _equipment, value); }
+    public string Equipment { get => _equipment; set => Set(ref _equipment, value ?? ""); }
+    public ObservableCollection<EquipmentItem> Equipments { get; } = [];   // 등록한 설비에서 고른다 (EP22)
     /// <summary>사용 중인 불량 코드마다 입력칸 하나 (EP13)</summary>
     public IReadOnlyList<DefectEntry> Defects { get => _defects; private set => Set(ref _defects, value); }
     public string DefectLabel => Info?.Current?.IsInspection == true ? "검사 불량" : "불량";
@@ -65,8 +68,20 @@ public class PopViewModel : PageViewModel
         await RefreshAsync();
     }
 
-    private async Task LoadCodesAsync() =>
+    private async Task LoadCodesAsync()
+    {
         Defects = (await _api.GetDefectCodesAsync()).Where(x => x.IsActive).Select(x => new DefectEntry(x.Code, x.Name)).ToList();
+        var facilities = await _api.GetFacilitiesAsync();
+        var equipment = Equipment;   // 목록을 비우면 고른 값도 지워진다
+        Equipments.Fill(facilities);
+        Select(equipment);
+    }
+
+    private void Select(string? equipment)
+    {
+        Equipments.Ensure(equipment ?? "");
+        Equipment = equipment ?? "";
+    }
 
     private Task ScanAsync() => TryAsync(async () =>
     {
@@ -75,7 +90,7 @@ public class PopViewModel : PageViewModel
         Info = null;
         if (Defects.Count == 0) await LoadCodesAsync();
         Info = await _api.ScanAsync(barcode);
-        Equipment = Info.Next?.EquipmentCode ?? "";
+        Select(Info.Next?.EquipmentCode);
         ClearDefects();
         Materials = "";
         Show($"스캔: {Info.Lot.LotId}");
@@ -107,7 +122,7 @@ public class PopViewModel : PageViewModel
         var saved = await TryAsync(async () =>
         {
             Info = await track(lotId);
-            Equipment = Info.Next?.EquipmentCode ?? "";   // 앞 공정의 설비가 남지 않게
+            Select(Info.Next?.EquipmentCode);   // 앞 공정의 설비가 남지 않게
             ClearDefects();
             Materials = "";
             Show($"{step} {action}: {lotId}");

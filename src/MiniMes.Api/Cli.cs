@@ -14,8 +14,8 @@ public static class Cli
         MiniMes.Api user add <아이디> <이름> <Manager|Operator>
         MiniMes.Api user password <아이디>
         MiniMes.Api user disable <아이디>
-        MiniMes.Api equipment add <설비 코드> <이름>
-        MiniMes.Api equipment key <설비 코드>
+        MiniMes.Api equipment add <설비 코드> <이름> <라인>   MES 에 직접 연결하는 설비 등록
+        MiniMes.Api equipment key <설비 코드>             화면에서 등록한 설비의 키 정하기, 키 바꾸기
         MiniMes.Api equipment disable <설비 코드>
         MiniMes.Api migrate                      DB 만들기, 새 버전에 맞게 고치기
         MiniMes.Api grant <Windows 계정>         서비스 계정에 읽기·쓰기 허용 (SQL Server)
@@ -60,7 +60,7 @@ public static class Cli
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<MesDbContext>();
-        var equipments = scope.ServiceProvider.GetRequiredService<EquipmentService>();
+        var facilities = scope.ServiceProvider.GetRequiredService<FacilityService>();
         var users = scope.ServiceProvider.GetRequiredService<UserService>();
         switch (args)
         {
@@ -74,14 +74,14 @@ public static class Cli
             case ["user", "disable", var id]:
                 await users.DisableAsync(id);
                 break;
-            case ["equipment", "add", var code, var name]:
-                await equipments.AddAsync(code, name, ReadNewPassword("설비 키"));
+            case ["equipment", "add", var code, var name, var line]:
+                await facilities.AddEquipmentAsync(code, name, line, ReadNewPassword("설비 키"));
                 break;
             case ["equipment", "key", var code]:
-                await equipments.ChangeKeyAsync(code, ReadNewPassword("설비 키"));
+                await facilities.ChangeKeyAsync(code, ReadNewPassword("설비 키"));
                 break;
             case ["equipment", "disable", var code]:
-                await equipments.DisableAsync(code);
+                await facilities.SetEquipmentActiveAsync(code, false);
                 break;
             case ["migrate"]:
                 break;   // 위에서 이미 했다

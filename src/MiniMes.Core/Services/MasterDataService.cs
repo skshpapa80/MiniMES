@@ -1,13 +1,15 @@
 using MiniMes.Core.Abstractions;
 using MiniMes.Core.Audit;
 using MiniMes.Core.Common;
+using MiniMes.Core.Equipments;
 using MiniMes.Core.Items;
 using MiniMes.Core.Routes;
 
 namespace MiniMes.Core.Services;
 
 /// <summary>기준정보 조회·등록. WPF, Web API, Blazor 가 함께 사용한다.</summary>
-public class MasterDataService(IItemRepository items, IRouteRepository routes, AuditTrail audit, IUnitOfWork unitOfWork)
+public class MasterDataService(IItemRepository items, IRouteRepository routes, IEquipmentRepository equipments,
+    AuditTrail audit, IUnitOfWork unitOfWork)
 {
     public Task<IReadOnlyList<Item>> GetItemsAsync() => items.ListAsync();
     public Task<IReadOnlyList<string>> GetRouteCodesAsync() => routes.ListCodesAsync();
@@ -51,7 +53,7 @@ public class MasterDataService(IItemRepository items, IRouteRepository routes, A
             OpSeq = opSeq,
             OpCode = Code(opCode, "공정 코드", 20),
             OpName = Required(opName, "공정명", 100),
-            EquipmentCode = Optional(equipment, "설비 코드", 30),
+            EquipmentCode = (await equipments.FindUsableAsync(equipment))?.Code,
             IsInspection = isInspection,
             StdSeconds = stdSeconds,
         };

@@ -33,6 +33,7 @@ public class MesDbContext : DbContext
     public DbSet<WorkBreak> WorkBreaks => Set<WorkBreak>();
     public DbSet<SpecialDay> SpecialDays => Set<SpecialDay>();
     public DbSet<PlannedStop> PlannedStops => Set<PlannedStop>();
+    public DbSet<Line> Lines => Set<Line>();
     public DbSet<Equipment> Equipments => Set<Equipment>();
     public DbSet<EquipmentEvent> EquipmentEvents => Set<EquipmentEvent>();
 

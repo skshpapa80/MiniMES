@@ -25,8 +25,8 @@ dist\Api\MiniMes.Api.exe user add admin 홍길동 Manager
 | `user add <아이디> <이름> <Manager 또는 Operator>` | 사용자 추가 |
 | `user password <아이디>` | 비밀번호 변경 (쓰던 로그인은 바로 끊김) |
 | `user disable <아이디>` | 계정 차단 (쓰던 로그인은 바로 끊김) |
-| `equipment add <설비 코드> <이름>` | MES 에 직접 연결하는 설비 등록 (키 16자 이상) |
-| `equipment key <설비 코드>` | 설비 키 변경 (연결된 설비도 바로 막힘) |
+| `equipment add <설비 코드> <이름> <라인>` | MES 에 직접 연결하는 설비 등록 (키 16자 이상). 그 밖의 설비는 화면에서 등록 |
+| `equipment key <설비 코드>` | 설비 키 정하기·변경 (연결된 설비도 바로 막힘) |
 | `equipment disable <설비 코드>` | 설비 차단 |
 | `migrate` | DB 만들기, 새 버전에 맞게 고치기 |
 | `grant <Windows 계정>` | 서비스 계정에 읽기·쓰기만 허용 (SQL Server) |

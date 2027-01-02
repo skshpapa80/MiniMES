@@ -16,6 +16,9 @@
         <DataTemplate DataType="{x:Type vm:ItemsViewModel}">
             <v:ItemsView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:FacilitiesViewModel}">
+            <v:FacilitiesView />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:RoutesViewModel}">
             <v:RoutesView />
         </DataTemplate>

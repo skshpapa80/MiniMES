@@ -1,18 +1,17 @@
 using MiniMes.Core.Abstractions;
-using MiniMes.Core.Audit;
 using MiniMes.Core.Common;
 using MiniMes.Core.Equipments;
 
 namespace MiniMes.Core.Services;
 
-/// <summary>화면에 보여 줄 설비. 키는 넣지 않는다.</summary>
-public record EquipmentInfo(string Code, string Name, bool Online, string? Fault, DateTime? FaultSince);
+/// <summary>화면에 보여 줄 설비의 지금. 키는 넣지 않는다. Online 은 키가 있는 설비만 값이 있다.</summary>
+public record EquipmentInfo(string Code, string Name, bool? Online, string? Fault, DateTime? FaultSince);
 
 public record EquipmentOverview(IReadOnlyList<EquipmentInfo> Equipments, IReadOnlyList<EquipmentEvent> Events);
 
-/// <summary>설비 등록과, 설비가 보낸 메시지 처리 (EP16)</summary>
+/// <summary>설비 인증과, 설비가 보낸 메시지 처리 (EP16). 등록은 FacilityService 가 한다.</summary>
 public class EquipmentService(IEquipmentRepository equipments, IEquipmentConnections connections, LotService lots,
-    IPasswordHasher hasher, AuditTrail audit, IUnitOfWork unitOfWork, TimeProvider clock)
+    IPasswordHasher hasher, IUnitOfWork unitOfWork, TimeProvider clock)
 {
     public const int MaxEvents = 50;
     private static readonly TimeSpan Skew = TimeSpan.FromMinutes(1);    // 설비 시계가 이만큼 빠른 것은 봐준다
@@ -23,15 +22,16 @@ public class EquipmentService(IEquipmentRepository equipments, IEquipmentConnect
 
     public async Task<EquipmentOverview> GetAsync() => new(
         (await equipments.ListAsync()).Where(x => x.IsActive)
-            .Select(x => new EquipmentInfo(x.Code, x.Name, connections.IsOnline(x.Code), x.Fault, x.FaultSince)).ToList(),
+            .Select(x => new EquipmentInfo(x.Code, x.Name, x.HasKey ? connections.IsOnline(x.Code) : null, x.Fault, x.FaultSince)).ToList(),
         await equipments.ListEventsAsync(MaxEvents));
 
     /// <summary>키가 맞으면 설비를, 아니면 null 을 돌려준다.</summary>
     public async Task<Equipment?> VerifyAsync(string? code, string? key)
     {
         var equipment = code == null ? null : await equipments.FindAsync(code);
-        var hash = equipment?.KeyHash ?? (_dummyHash ??= hasher.Hash("dummy-key"));
-        return key?.Length is > 0 and <= 128 && hasher.Verify(hash, key) && equipment is { IsActive: true } ? equipment : null;
+        // 없는 설비나 키가 없는 설비도 같은 시간이 걸리게 가짜 해시로 한 번 확인한다
+        var hash = equipment is { HasKey: true } ? equipment.KeyHash : _dummyHash ??= hasher.Hash("dummy-key");
+        return key?.Length is > 0 and <= 128 && hasher.Verify(hash, key) && equipment is { IsActive: true, HasKey: true } ? equipment : null;
     }
 
     /// <summary>연결한 뒤에 차단되거나 키가 바뀌지 않았는지 확인한다.</summary>
@@ -85,39 +85,6 @@ public class EquipmentService(IEquipmentRepository equipments, IEquipmentConnect
         return error;
     }
 
-    public async Task<Equipment> AddAsync(string code, string name, string key)
-    {
-        var id = code.Trim().ToUpperInvariant();
-        if (id.Length is < 2 or > 20 || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
-            throw new DomainException("설비 코드는 영문·숫자·-_ 로 2~20자여야 합니다.");
-        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 50)
-            throw new DomainException("설비 이름은 1~50자로 입력하세요.");
-        if (await equipments.FindAsync(id) != null) throw new DomainException($"이미 있는 설비입니다: {id}");
-
-        var equipment = new Equipment { Code = id, Name = name.Trim() };
-        equipment.ChangeKey(hasher.Hash(CheckKey(key)));
-        await equipments.AddAsync(equipment);
-        await audit.WriteAsync(AuditAction.EquipmentAdded, id, equipment.Name);
-        await unitOfWork.SaveChangesAsync();
-        return equipment;
-    }
-
-    public async Task ChangeKeyAsync(string code, string key)
-    {
-        var equipment = await FindAsync(code);
-        equipment.ChangeKey(hasher.Hash(CheckKey(key)));
-        await audit.WriteAsync(AuditAction.EquipmentKeyChanged, equipment.Code);   // 키는 기록하지 않는다
-        await unitOfWork.SaveChangesAsync();
-    }
-
-    public async Task DisableAsync(string code)
-    {
-        var equipment = await FindAsync(code);
-        equipment.Disable();
-        await audit.WriteAsync(AuditAction.EquipmentDisabled, equipment.Code);
-        await unitOfWork.SaveChangesAsync();
-    }
-
     /// <summary>공정 루트에 설비가 정해져 있으면 그 설비만 투입할 수 있다.</summary>
     private async Task CheckRouteAsync(string code, string lotId)
     {
@@ -147,8 +114,4 @@ public class EquipmentService(IEquipmentRepository equipments, IEquipmentConnect
 
     private async Task<Equipment> FindAsync(string code) =>
         await equipments.FindAsync(code.Trim().ToUpperInvariant()) ?? throw new DomainException($"없는 설비입니다: {code}");
-
-    private static string CheckKey(string key) => key.Length is >= 16 and <= 128
-        ? key
-        : throw new DomainException("설비 키는 16자 이상 128자 이하여야 합니다.");
 }

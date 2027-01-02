@@ -101,6 +101,13 @@ public interface ICalendarRepository
     void Remove(PlannedStop stop);
 }
 
+public interface ILineRepository
+{
+    Task<Line?> FindAsync(string code, CancellationToken ct = default);
+    Task<IReadOnlyList<Line>> ListAsync(CancellationToken ct = default);
+    Task AddAsync(Line line, CancellationToken ct = default);
+}
+
 public interface IEquipmentRepository
 {
     Task<Equipment?> FindAsync(string code, CancellationToken ct = default);

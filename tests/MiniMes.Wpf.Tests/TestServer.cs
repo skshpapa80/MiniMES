@@ -52,6 +52,10 @@ public sealed class TestServer : IDisposable
         OtherTerminalAsync<UserService, User>(s => s.AddAsync("worker", "이작업", UserRole.Operator, password)).GetAwaiter().GetResult();
         Password = password;
         Client.GetRequiredService<MesApiClient>().LoginAsync("manager", password).GetAwaiter().GetResult();
+
+        // 라인 A 는 처음부터 있다. 테스트에서 쓰는 설비를 등록해 둔다 (EP22)
+        foreach (var code in new[] { "EQ-01", "EQ-9", "SMT-01", "ASSY-01", "INSP-01" })
+            OtherTerminalAsync<FacilityService, EquipmentItem>(s => s.AddEquipmentAsync(code, code + " 호기", "A")).GetAwaiter().GetResult();
     }
 
     /// <summary>화면 쪽 서비스 (ViewModel)</summary>

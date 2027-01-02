@@ -1,0 +1,28 @@
+@* 등록한 설비를 라인별로 묶어 보여 주고 고르게 한다 (EP22) *@
+<select id="@Id" value="@Value" @onchange="e => ValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)">
+    <option value="">@Empty</option>
+    @foreach (var line in Usable.GroupBy(x => x.LineCode).OrderBy(x => x.Key != FirstLine).ThenBy(x => x.Key))
+    {
+        <optgroup label="@(line.Key == null ? "라인 미지정" : $"{line.Key} 라인")">
+            @foreach (var e in line)
+            {
+                <option value="@e.Code">@e.Code @e.Name</option>
+            }
+        </optgroup>
+    }
+    @if (Value != "" && Usable.All(x => x.Code != Value))
+    {
+        <option value="@Value">@Value (쓸 수 없는 설비)</option>
+    }
+</select>
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public IReadOnlyList<EquipmentItem> Items { get; set; } = [];
+    [Parameter] public string? Empty { get; set; }       // 고르지 않았을 때의 글자
+    [Parameter] public string? FirstLine { get; set; }   // 맨 위에 둘 라인
+
+    private IEnumerable<EquipmentItem> Usable => Items.Where(x => x.IsActive);
+}

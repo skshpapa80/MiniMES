@@ -73,6 +73,7 @@ internal class LotHistoryConfiguration : IEntityTypeConfiguration<LotHistory>
         b.Property(x => x.OpSeq).HasColumnName("OP_SEQ");
         b.Property(x => x.StepCode).HasColumnName("STEP_CD").HasMaxLength(20);
         b.Property(x => x.EquipmentCode).HasColumnName("EQP_CD").HasMaxLength(30);
+        b.Property(x => x.LineCode).HasColumnName("LINE_CD").HasMaxLength(3);
         b.Property(x => x.TrackInDt).HasColumnName("TRACK_IN_DT");
         b.Property(x => x.TrackOutDt).HasColumnName("TRACK_OUT_DT");
         b.Property(x => x.GoodQty).HasColumnName("GOOD_QTY");

@@ -45,6 +45,7 @@
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="순서" Binding="{Binding OpSeq}" Width="70" />
                     <DataGridTextColumn Header="공정" Binding="{Binding StepCode}" Width="90" />
+                    <DataGridTextColumn Header="라인" Binding="{Binding LineCode}" Width="60" />
                     <DataGridTextColumn Header="설비" Binding="{Binding EquipmentCode}" Width="100" />
                     <DataGridTextColumn Header="투입" Binding="{Binding TrackInDt, StringFormat='MM-dd HH:mm:ss'}" Width="*" />
                     <DataGridTextColumn Header="투입자" Binding="{Binding TrackInUser, TargetNullValue='-'}" Width="Auto" />
@@ -63,9 +64,9 @@
                 <TextBlock Text="진행 중인 작업지시 *" Style="{StaticResource Label}" />
                 <ComboBox ItemsSource="{Binding OpenOrders}" SelectedItem="{Binding TargetOrder}"
                           DisplayMemberPath="OrderNo" AutomationProperties.AutomationId="TargetOrder" />
-                <TextBlock Text="라인 코드 *" Style="{StaticResource Label}" />
-                <TextBox Text="{Binding LineCode, UpdateSourceTrigger=PropertyChanged}" MaxLength="3"
-                         AutomationProperties.AutomationId="LineCode" />
+                <TextBlock Text="라인 *" Style="{StaticResource Label}" />
+                <ComboBox ItemsSource="{Binding Lines}" SelectedValue="{Binding LineCode}" SelectedValuePath="Code" DisplayMemberPath="Name"
+                          AutomationProperties.AutomationId="LineCode" />
                 <TextBlock Text="수량 *" Style="{StaticResource Label}" />
                 <TextBox Text="{Binding Qty, UpdateSourceTrigger=PropertyChanged}" MaxLength="7"
                          AutomationProperties.AutomationId="Qty" />

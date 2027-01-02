@@ -66,8 +66,8 @@
 
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,16">
             <TextBlock Text="설비" FontSize="18" VerticalAlignment="Center" Margin="0,0,8,0" />
-            <TextBox Text="{Binding Equipment, UpdateSourceTrigger=PropertyChanged}" Width="130" FontSize="20" MaxLength="30" VerticalContentAlignment="Center"
-                     AutomationProperties.AutomationId="Equipment" />
+            <ComboBox ItemsSource="{Binding Equipments}" SelectedValue="{Binding Equipment}" SelectedValuePath="Code" DisplayMemberPath="Label"
+                      Width="330" FontSize="18" VerticalContentAlignment="Center" AutomationProperties.AutomationId="Equipment" />
             <Button Content="투입" Command="{Binding TrackInCommand}" Style="{StaticResource Action}" FontSize="22"
                     Padding="36,12" Margin="14,0,40,0" AutomationProperties.AutomationId="TrackIn" />
             <Button Content="완료" Command="{Binding TrackOutCommand}" Style="{StaticResource Action}" FontSize="22"
@@ -108,6 +108,7 @@
             <DataGrid.Columns>
                 <DataGridTextColumn Header="순서" Binding="{Binding OpSeq}" Width="80" />
                 <DataGridTextColumn Header="공정" Binding="{Binding StepCode}" Width="100" />
+                <DataGridTextColumn Header="라인" Binding="{Binding LineCode}" Width="60" />
                 <DataGridTextColumn Header="설비" Binding="{Binding EquipmentCode}" Width="110" />
                 <DataGridTextColumn Header="투입" Binding="{Binding TrackInDt, StringFormat='MM-dd HH:mm:ss'}" Width="*" />
                 <DataGridTextColumn Header="투입자" Binding="{Binding TrackInUser, TargetNullValue='-'}" Width="Auto" />

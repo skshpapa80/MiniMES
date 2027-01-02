@@ -60,6 +60,26 @@ public class BoardTests
     }
 
     [Fact]
+    public void 등록한_설비는_지금_라인에_등록하지_않은_설비는_마지막으로_일한_라인에_나온다()
+    {
+        var lot = new Lot { LotId = "L261222-A-0001", OrderNo = "WO", ItemCode = "FG", Qty = 50 };
+        lot.TrackIn(10, "SMT", "E", "lee", At(9), line: "A");
+        lot.TrackOut([], "lee", At(10), isLastStep: false);
+        lot.TrackIn(20, "ASSY", "OLD", "lee", At(10), line: "A");
+        var keyed = new Equipment { Code = "K", Name = "연결 설비", LineCode = "C" };
+        keyed.ChangeKey("hash");
+        var all = BoardService.StatusOf([lot], new WorkCalendar([], [], [], []), Names, At(11),
+            [new Equipment { Code = "E", Name = "옮긴 설비", LineCode = "B" }, keyed]);
+        Assert.Equal([("E", "B", null), ("OLD", "A", null), ("K", "C", false)], all.Select(x => (x.Code, x.LineCode!, x.Online)));
+    }
+
+    [Theory]
+    [InlineData("L261222-A-0001", "A")]
+    [InlineData("L261222-B12-0001", "B12")]
+    [InlineData("L1", null)]
+    public void Lot_번호에서_라인을_읽는다(string lotId, string? line) => Assert.Equal(line, LotIdGenerator.LineOf(lotId));
+
+    [Fact]
     public void 대기는_마지막_완료_시각을_보여_준다() =>
         Assert.Equal(At(10, 30), Status(At(11), null, Run("E", At(9), At(10)), Run("E", At(10), At(10, 30), "L2")).Since);
 }

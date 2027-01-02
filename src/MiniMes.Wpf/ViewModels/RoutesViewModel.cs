@@ -2,6 +2,7 @@ using MiniMes.ApiClient;
 using System.Collections.ObjectModel;
 using MiniMes.Core.Common;
 using MiniMes.Core.Routes;
+using MiniMes.Core.Services;
 using MiniMes.Wpf.Mvvm;
 
 namespace MiniMes.Wpf.ViewModels;
@@ -25,6 +26,7 @@ public class RoutesViewModel : PageViewModel
     public AsyncCommand SaveCommand { get; }
     public ObservableCollection<string> RouteCodes { get; } = [];
     public ObservableCollection<RouteStep> Steps { get; } = [];
+    public ObservableCollection<EquipmentItem> Equipments { get; } = [];
 
     /// <summary>루트를 고르면 공정 목록을 바로 조회한다.</summary>
     public string? SelectedRoute
@@ -45,11 +47,18 @@ public class RoutesViewModel : PageViewModel
     public string OpSeq { get => _opSeq; set => Set(ref _opSeq, value); }
     public string OpCode { get => _opCode; set => Set(ref _opCode, value); }
     public string OpName { get => _opName; set => Set(ref _opName, value); }
-    public string Equipment { get => _equipment; set => Set(ref _equipment, value); }
+    public string Equipment { get => _equipment; set => Set(ref _equipment, value ?? ""); }
     public string StdSeconds { get => _stdSeconds; set => Set(ref _stdSeconds, value); }
     public bool IsInspection { get => _isInspection; set => Set(ref _isInspection, value); }
 
-    public override Task LoadAsync() => ReloadAsync(SelectedRoute);
+    public override async Task LoadAsync()
+    {
+        var facilities = await _api.GetFacilitiesAsync();
+        var equipment = Equipment;   // 목록을 비우면 고른 값도 지워진다
+        Equipments.Fill(facilities);
+        Equipment = Equipments.Any(x => x.Code == equipment) ? equipment : "";
+        await ReloadAsync(SelectedRoute);
+    }
 
     private async Task ReloadAsync(string? select)
     {

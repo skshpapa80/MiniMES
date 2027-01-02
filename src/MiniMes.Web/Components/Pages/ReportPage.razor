@@ -60,6 +60,19 @@
             @string.Join(" / ", r.Manuals.Select(x => $"{x.OrderNo} {x.Detail}"))</p>
     }
 
+    <h2>라인</h2>
+    <div class="scroll">
+    <table id="lines">
+        <thead><tr><th>라인</th><th>계획</th><th>가동</th><th>가동률</th><th>성능</th><th>품질</th><th>OEE</th><th>완성</th><th>불량</th></tr></thead>
+        <tbody>
+        @foreach (var x in r.Day.Lines)
+        {
+            <tr><td>@(x.Name == "" ? x.Code : x.Name)</td><td>@(x.PlannedMinutes)분</td><td>@(x.RunMinutes)분</td><td>@Display.Percent(x.Result.Availability)</td><td>@Display.Percent(x.Result.Performance)</td><td>@Display.Percent(x.Result.Quality)</td><td>@Display.Percent(x.Result.Oee)</td><td>@x.FinishedGood.ToString("N0")</td><td>@x.Defect.ToString("N0")</td></tr>
+        }
+        </tbody>
+    </table>
+    </div>
+
     <h2>설비</h2>
     <div class="scroll">
     <table id="equipments">

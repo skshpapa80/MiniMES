@@ -97,6 +97,20 @@
                 <TabItem Header="시간대별 OEE">
                     <v:HourlyChart Points="{Binding Data.Hours}" Target="{Binding Target}" Margin="10,14" />
                 </TabItem>
+                <TabItem Header="라인별 OEE">
+                    <DataGrid ItemsSource="{Binding Data.Lines}" BorderThickness="0"
+                              AutomationProperties.AutomationId="LineGrid">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="라인" Binding="{Binding Code}" Width="60" />
+                            <DataGridTextColumn Header="이름" Binding="{Binding Name}" Width="*" />
+                            <DataGridTextColumn Header="가동률" Binding="{Binding Result.Availability, StringFormat=P0, TargetNullValue='-'}" Width="75" />
+                            <DataGridTextColumn Header="성능" Binding="{Binding Result.Performance, StringFormat=P0, TargetNullValue='-'}" Width="75" />
+                            <DataGridTextColumn Header="품질" Binding="{Binding Result.Quality, StringFormat=P0, TargetNullValue='-'}" Width="75" />
+                            <DataGridTextColumn Header="OEE" Binding="{Binding Result.Oee, Mode=OneWay, StringFormat=P0, TargetNullValue='-'}" Width="75" />
+                            <DataGridTextColumn Header="완성" Binding="{Binding FinishedGood, StringFormat=N0}" Width="75" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
                 <TabItem Header="표로 보기">
                     <DataGrid ItemsSource="{Binding Data.Hours}" BorderThickness="0"
                               AutomationProperties.AutomationId="HourGrid">

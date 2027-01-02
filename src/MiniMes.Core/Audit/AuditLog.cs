@@ -30,6 +30,10 @@ public enum AuditAction
     BomRemoved,           // BOM 삭제
     LabelIssued,          // 라벨 발행 (EP20)
     LabelReissued,        // 라벨 재발행
+    LineAdded,            // 라인 등록 (EP22)
+    LineChanged,          // 라인 이름, 사용 여부 변경
+    EquipmentChanged,     // 설비 이름, 라인 변경
+    EquipmentEnabled,     // 설비 다시 사용
 }
 
 /// <summary>감사 로그 (TB_AUDIT_LOG) — 누가 · 언제 · 무엇을 했는지. 한 번 쓰면 바꾸지 않는다.</summary>

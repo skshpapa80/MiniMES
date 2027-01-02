@@ -2,6 +2,7 @@ using MiniMes.Core.Abstractions;
 using MiniMes.Core.Audit;
 using MiniMes.Core.Calendar;
 using MiniMes.Core.Common;
+using MiniMes.Core.Equipments;
 
 namespace MiniMes.Core.Services;
 
@@ -11,7 +12,7 @@ public record CalendarData(
     IReadOnlyList<SpecialDay> SpecialDays, IReadOnlyList<PlannedStop> Stops, IReadOnlyList<DayPlan> Days);
 
 /// <summary>근무 달력 관리. OEE 가 달라지는 설정이라 모든 변경을 감사 로그에 남긴다.</summary>
-public class CalendarService(ICalendarRepository calendar, AuditTrail audit, IUnitOfWork unitOfWork)
+public class CalendarService(ICalendarRepository calendar, IEquipmentRepository equipments, AuditTrail audit, IUnitOfWork unitOfWork)
 {
     public const int MaxDays = 62;
 
@@ -83,8 +84,7 @@ public class CalendarService(ICalendarRepository calendar, AuditTrail audit, IUn
     {
         if (to <= from) throw new DomainException("끝 시각은 시작 시각보다 늦어야 합니다.");
         if ((to - from).TotalDays > MaxDays) throw new DomainException($"계획 정지는 {MaxDays}일 이하로 나누어 등록하세요.");
-        var code = string.IsNullOrWhiteSpace(equipment) ? null : equipment.Trim().ToUpperInvariant();
-        if (code?.Length > 30) throw new DomainException("설비 코드는 30자 이하로 입력하세요.");
+        var code = (await equipments.FindUsableAsync(equipment))?.Code;
 
         var stop = new PlannedStop { From = from, To = to, Equipment = code, Reason = Text(reason, "사유") };
         await calendar.AddAsync(stop);

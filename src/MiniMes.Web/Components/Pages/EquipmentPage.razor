@@ -1,29 +1,34 @@
 @page "/equipment"
 @attribute [Authorize]
 @inherits LivePage
-<PageTitle>설비 - Mini-MES</PageTitle>
+<PageTitle>라인 · 설비 - Mini-MES</PageTitle>
 
-<h1>설비</h1>
-<div class="actions">
-    <LiveBadge IsLive="Live.IsLive" />
-    <span class="muted right">설비 등록은 서버 PC 의 관리 명령으로 합니다.</span>
-</div>
+<h1>라인 · 설비</h1>
+<div class="actions"><LiveBadge IsLive="Live.IsLive" /></div>
 <p id="message" class="message @(IsError ? "error" : "")" role="status">@Message</p>
 
+<div class="columns">
+<section>
 <div class="scroll">
 <table id="equipments">
-    <thead><tr><th>설비</th><th>이름</th><th>연결</th><th>상태</th></tr></thead>
-    <tbody>
-    @foreach (var e in _data?.Equipments ?? [])
+    <thead><tr><th>설비</th><th>이름</th><th>연결</th><th>상태</th><th></th></tr></thead>
+    @foreach (var line in _lines)
     {
-        <tr @key="e.Code" id="eq-@e.Code">
-            <td>@e.Code</td>
-            <td>@e.Name</td>
-            <td><span class="live @(e.Online ? "on" : "")">@(e.Online ? "● 연결됨" : "○ 신호 없음")</span></td>
-            <td class="@(e.Fault == null ? "" : "bad")">@(e.Fault == null ? "정상" : $"고장: {e.Fault} ({e.FaultSince:HH:mm} 부터)")</td>
-        </tr>
+        <tbody @key="line.Code">
+            <tr id="line-@line.Code" class="line @(line.IsActive ? "" : "off")">
+                <th colspan="4">@line.Code · @line.Name @(line.IsActive ? "" : "(중지)")</th>
+                <th>@if (CanManage) { <button class="link edit" @onclick="() => Edit(line)">수정</button> }</th>
+            </tr>
+            @foreach (var e in _equipments.Where(x => x.LineCode == line.Code)) { @Row(e) }
+        </tbody>
     }
-    </tbody>
+    @if (_equipments.Any(x => x.LineCode == null))
+    {
+        <tbody>
+            <tr class="line"><th colspan="5">라인 미지정 — 수정을 눌러 라인을 정하세요</th></tr>
+            @foreach (var e in _equipments.Where(x => x.LineCode == null)) { @Row(e) }
+        </tbody>
+    }
 </table>
 </div>
 
@@ -46,17 +51,120 @@
     </tbody>
 </table>
 </div>
+</section>
+
+@if (CanManage && _editing is { } item)
+{
+<aside>
+    <h2>@item.Code 수정</h2>
+    <label>이름 * <input id="edit-name" maxlength="50" @bind="_editName" /></label>
+    <label>라인 * <select id="edit-line" @bind="_editLine">@LineOptions</select></label>
+    <button id="change" class="primary" disabled="@(Busy || _editLine == "" || (_editName == item.Name && _editLine == item.LineCode))"
+            @onclick='() => SaveAsync(() => Api.ChangeEquipmentAsync(item, _editName, _editLine), $"바꿨습니다: {item.Code}")'>저장</button>
+    <button id="toggle" class="wide" disabled="@Busy"
+            @onclick='() => SaveAsync(() => Api.SetEquipmentActiveAsync(item.Code, !item.IsActive), $"{item.Code} {(item.IsActive ? "사용 중지" : "다시 사용")}")'>@(item.IsActive ? "사용 중지" : "다시 사용")</button>
+    <button id="cancel" class="wide" disabled="@Busy" @onclick="Close">취소</button>
+    <p class="muted">라인을 옮겨도 지난 실적은 옛 라인에 그대로 남습니다.</p>
+</aside>
+}
+else if (CanManage && _editingLine is { } own)
+{
+<aside>
+    <h2>@own.Code 라인 수정</h2>
+    <label>이름 * <input id="edit-line-name" maxlength="50" @bind="_editName" /></label>
+    <button id="change" class="primary" disabled="@(Busy || _editName == own.Name)"
+            @onclick='() => SaveAsync(() => Api.RenameLineAsync(own.Code, _editName), $"바꿨습니다: {own.Code}")'>저장</button>
+    <button id="toggle" class="wide" disabled="@Busy"
+            @onclick='() => SaveAsync(() => Api.SetLineActiveAsync(own.Code, !own.IsActive), $"{own.Code} 라인 {(own.IsActive ? "사용 중지" : "다시 사용")}")'>@(own.IsActive ? "사용 중지" : "다시 사용")</button>
+    <button id="cancel" class="wide" disabled="@Busy" @onclick="Close">취소</button>
+</aside>
+}
+else if (CanManage)
+{
+<aside>
+    <h2>설비 등록</h2>
+    <label>라인 * <select id="add-line" @bind="_newLine">@LineOptions</select></label>
+    <label>설비 코드 * <input id="code" maxlength="20" placeholder="SMT-01" @bind="_code" /></label>
+    <label>이름 * <input id="name" maxlength="50" @bind="_name" /></label>
+    <button id="add" class="primary" disabled="@(Busy || _newLine == "" || _code == "" || _name == "")" @onclick="AddEquipmentAsync">설비 추가</button>
+    <p class="muted">MES 에 직접 신호를 보내는 설비의 키는 서버 PC 의 관리 명령으로 정합니다.</p>
+
+    <h2>라인 등록</h2>
+    <label>라인 코드 * <input id="line-code" maxlength="3" placeholder="B" @bind="_lineCode" /></label>
+    <label>이름 * <input id="line-name" maxlength="50" @bind="_lineName" /></label>
+    <button id="add-new-line" class="primary" disabled="@(Busy || _lineCode == "" || _lineName == "")" @onclick="AddLineAsync">라인 추가</button>
+</aside>
+}
+</div>
 
 @code {
     private EquipmentOverview? _data;
+    private IReadOnlyList<Line> _lines = [];
+    private IReadOnlyList<EquipmentItem> _equipments = [];
+    private EquipmentItem? _editing;
+    private Line? _editingLine;
+    private string _newLine = "", _code = "", _name = "", _lineCode = "", _lineName = "", _editName = "", _editLine = "";
     private int _request;
 
     protected override async Task LoadAsync()
     {
         var request = ++_request;
+        var facilities = await Api.GetFacilitiesAsync();
         var data = await Api.GetEquipmentAsync();
         if (request != _request) return;   // 더 늦게 시작한 조회가 있으면 버린다
-        _data = data;
-        Show(data.Equipments.Count == 0 ? "등록된 설비가 없습니다." : "");
+        (_data, _lines, _equipments) = (data, facilities.Lines, facilities.Equipments);
+        if (!_lines.Any(x => x.IsActive && x.Code == _newLine)) _newLine = _lines.FirstOrDefault(x => x.IsActive)?.Code ?? "";
     }
+
+    private RenderFragment Row(EquipmentItem e) => __builder =>
+    {
+        var now = _data?.Equipments.FirstOrDefault(x => x.Code == e.Code);   // 사용 중인 설비만 있다
+        <tr @key="e.Code" id="eq-@e.Code" class="@(e.IsActive ? "" : "off") @(e.Code == _editing?.Code ? "selected" : "")">
+            <td>@e.Code</td>
+            <td>@e.Name</td>
+            <td>@if (now?.Online is { } online) { <span class="live @(online ? "on" : "")">@(online ? "● 연결됨" : "○ 신호 없음")</span> } else { <span>-</span> }</td>
+            <td class="@(now?.Fault == null ? "" : "bad")">@(!e.IsActive ? "사용 중지" : now?.Fault == null ? "정상" : $"고장: {now.Fault} ({now.FaultSince:HH:mm} 부터)")</td>
+            <td>@if (CanManage) { <button class="link edit" @onclick="() => Edit(e)">수정</button> }</td>
+        </tr>
+    };
+
+    private RenderFragment LineOptions => __builder =>
+    {
+        <option value=""></option>
+        @foreach (var x in _lines.Where(x => x.IsActive || x.Code == _editing?.LineCode))
+        {
+            <option value="@x.Code">@x.Code · @x.Name</option>
+        }
+    };
+
+    private void Edit(EquipmentItem e) => (_editing, _editingLine, _editName, _editLine) = (e, null, e.Name, e.LineCode ?? "");
+    private void Edit(Line line) => (_editing, _editingLine, _editName) = (null, line, line.Name);
+    private void Close() => (_editing, _editingLine) = (null, null);
+
+    private Task AddEquipmentAsync() => RunAsync(async () =>
+    {
+        var added = await Api.AddEquipmentAsync(_code, _name, _newLine);
+        _code = _name = "";   // 라인은 그대로 두어 이어서 등록할 수 있게 한다
+        await ShowSavedAsync($"등록했습니다: {added.LineCode} 라인 {added.Code}", LoadAsync);
+    });
+
+    private Task AddLineAsync() => RunAsync(async () =>
+    {
+        var added = await Api.AddLineAsync(_lineCode, _lineName);
+        _lineCode = _lineName = "";
+        _newLine = added.Code;   // 새 라인에 바로 설비를 등록한다
+        await ShowSavedAsync($"등록했습니다: {added.Code} 라인", LoadAsync);
+    });
+
+    private Task SaveAsync<T>(Func<Task<T>> save, string done) => RunAsync(async () =>
+    {
+        if (await TryAsync(save))
+        {
+            Close();
+            await ShowSavedAsync(done, LoadAsync);
+            return;
+        }
+        await LoadAsync();   // 거절되면 최신 내용을 다시 읽는다. 다른 단말이 먼저 바꿨으면 수정 칸을 닫는다
+        if (_editing != null && !_equipments.Contains(_editing)) Close();
+    });
 }

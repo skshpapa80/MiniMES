@@ -63,6 +63,9 @@ public sealed class ReportTests : IDisposable
         return await Run<WorkOrderService, WorkOrder>(s => s.StartAsync(order));
     }
 
+    private Task<EquipmentItem> EquipAsync(string code, string? key = null) =>
+        Run<FacilityService, EquipmentItem>(s => s.AddEquipmentAsync(code, code, "A", key));
+
     private async Task<string> NewLotAsync(string orderNo) =>
         (await Run<LotService, Lot>(s => s.CreateAsync(orderNo, "A", 50))).LotId;
 
@@ -78,6 +81,7 @@ public sealed class ReportTests : IDisposable
     private async Task<(string Order, string Night)> MondayAsync()
     {
         At(Mon, 9);
+        foreach (var code in new[] { "SMT-01", "ASSY-01", "INSP-01" }) await EquipAsync(code);
         var order = (await StartedOrderAsync()).OrderNo;
         var (first, night) = (await NewLotAsync(order), await NewLotAsync(order));
         await StepAsync(first, Mon, 9, "SMT-01", new DefectCount("SOLDER", 2));
@@ -109,6 +113,10 @@ public sealed class ReportTests : IDisposable
         Assert.Equal(["SMT-01", "ASSY-01", "INSP-01"], report.Day.Equipments.Select(x => x.Code));
         Assert.Equal((480, 60, 98, 2), (report.Day.Equipments[0].PlannedMinutes, report.Day.Equipments[0].RunMinutes,
             report.Day.Equipments[0].Good, report.Day.Equipments[0].Defect));
+        // 라인은 하나뿐이므로 공장 전체와 같아야 한다
+        var line = report.Day.Lines.Single();
+        Assert.Equal(("A", "A 라인", 47, 3, report.Day.Day), (line.Code, line.Name, line.FinishedGood, line.Defect, line.Result));
+        Assert.Equal(report.Day.Equipments.Sum(x => x.PlannedMinutes), line.PlannedMinutes);
         Assert.False(report.IsClosed);
     }
 
@@ -160,7 +168,7 @@ public sealed class ReportTests : IDisposable
     public async Task 설비가_보낸_고장이_들어가고_거절한_신호는_빠진다()
     {
         At(Mon, 9);
-        await Run<EquipmentService, Equipment>(s => s.AddAsync("SMT-01", "SMT", Guid.NewGuid().ToString()));
+        await EquipAsync("SMT-01", Guid.NewGuid().ToString());
         EquipmentMessage M(EquipmentEventType type) => new(Guid.NewGuid(), type, _clock.GetUtcNow(), Detail: "노즐 막힘");
         await Run<EquipmentService, string?>(s => s.HandleAsync("SMT-01", M(EquipmentEventType.Fault)));
         At(Mon, 9, 10);
@@ -186,6 +194,7 @@ public sealed class ReportTests : IDisposable
         At(Mon, 9);
         await Run<MasterDataService, Item>(s => s.RegisterItemAsync("FG-EQ", name, ItemType.Finished, null, "EA", "R-FG100"));
         await Run<MasterDataService, Item>(s => s.RegisterItemAsync("FG-ODD", odd, ItemType.Finished, null, "EA", "R-FG100"));
+        await EquipAsync("SMT-01");
         foreach (var item in new[] { "FG-EQ", "FG-ODD" })
         {
             var lot = await NewLotAsync((await StartedOrderAsync(item)).OrderNo);
@@ -209,6 +218,7 @@ public sealed class ReportTests : IDisposable
         Assert.Equal((XLDataType.DateTime, new DateTime(2026, 11, 30, 10, 0, 0)), (runs.Cell("G2").DataType, runs.Cell("G2").GetDateTime()));
         Assert.Equal(json.Runs.Count + 1, runs.LastRowUsed()!.RowNumber());
         Assert.Equal(json.DefectRate, book.Worksheet("요약").Cell("B8").GetDouble());
+        Assert.Equal(json.Day.Lines[0].Result.Oee, book.Worksheet("라인").Cell("H2").GetDouble());
         Assert.Equal("없음", book.Worksheet("설비 고장").Cell("A2").GetText());
 
         using var holiday = new XLWorkbook(new MemoryStream(ReportWorkbook.Create(await ReportAsync(Fri.AddDays(1)))));

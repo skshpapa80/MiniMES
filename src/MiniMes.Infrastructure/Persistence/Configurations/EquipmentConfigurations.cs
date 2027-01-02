@@ -4,6 +4,18 @@ using MiniMes.Core.Equipments;
 
 namespace MiniMes.Infrastructure.Persistence.Configurations;
 
+internal class LineConfiguration : IEntityTypeConfiguration<Line>
+{
+    public void Configure(EntityTypeBuilder<Line> b)
+    {
+        b.ToTable("TB_LINE");
+        b.HasKey(x => x.Code);
+        b.Property(x => x.Code).HasColumnName("LINE_CD").HasMaxLength(3);
+        b.Property(x => x.Name).HasColumnName("LINE_NM").HasMaxLength(50);
+        b.Property(x => x.IsActive).HasColumnName("IS_ACTIVE");
+    }
+}
+
 internal class EquipmentConfiguration : IEntityTypeConfiguration<Equipment>
 {
     public void Configure(EntityTypeBuilder<Equipment> b)
@@ -12,6 +24,8 @@ internal class EquipmentConfiguration : IEntityTypeConfiguration<Equipment>
         b.HasKey(x => x.Code);
         b.Property(x => x.Code).HasColumnName("EQP_CD").HasMaxLength(30);
         b.Property(x => x.Name).HasColumnName("EQP_NM").HasMaxLength(50);
+        b.Property(x => x.LineCode).HasColumnName("LINE_CD").HasMaxLength(3);
+        b.HasOne<Line>().WithMany().HasForeignKey(x => x.LineCode).OnDelete(DeleteBehavior.Restrict);
         b.Property(x => x.KeyHash).HasColumnName("KEY_HASH").HasMaxLength(200);
         b.Property(x => x.Stamp).HasColumnName("STAMP").HasMaxLength(32);
         b.Property(x => x.IsActive).HasColumnName("IS_ACTIVE");

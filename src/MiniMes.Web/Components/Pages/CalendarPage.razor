@@ -125,7 +125,7 @@
             <h2>계획 정지</h2>
             <label>시작 <input id="stop-from" type="datetime-local" @bind="_stopFrom" /></label>
             <label>끝 <input id="stop-to" type="datetime-local" @bind="_stopTo" /></label>
-            <label>설비 <input id="stop-eq" maxlength="30" placeholder="비우면 전체" @bind="_stopEquipment" /></label>
+            <label>설비 <EquipmentSelect Id="stop-eq" @bind-Value="_stopEquipment" Items="_equipments" Empty="공장 전체" /></label>
             <label>사유 * <input id="stop-reason" maxlength="50" @bind="_stopReason" /></label>
             <button id="add-stop" class="primary" disabled="@Busy" @onclick='() => EditAsync(() => Api.AddStopAsync(_stopFrom, _stopTo, _stopEquipment, _stopReason), "계획 정지를 등록했습니다")'>등록</button>
         }
@@ -137,6 +137,7 @@
         [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
 
     private CalendarData? _data;
+    private IReadOnlyList<EquipmentItem> _equipments = [];
     private DateOnly _month, _day;
     private string _breakName = "", _dayName = "", _stopEquipment = "", _stopReason = "";
     private TimeOnly _breakStart = new(15, 0), _breakEnd = new(15, 20);
@@ -154,8 +155,11 @@
         await base.OnInitializedAsync();
     }
 
-    protected override async Task LoadAsync() =>
+    protected override async Task LoadAsync()
+    {
         _data = await Api.GetCalendarAsync(_month, _month.AddMonths(1).AddDays(-1));
+        _equipments = (await Api.GetFacilitiesAsync()).Equipments;
+    }
 
     private Task MoveAsync(int months) => RunAsync(async () =>
     {

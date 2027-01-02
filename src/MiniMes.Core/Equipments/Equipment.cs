@@ -2,16 +2,19 @@ using MiniMes.Core.Quality;
 
 namespace MiniMes.Core.Equipments;
 
-/// <summary>MES 에 직접 신호를 보내는 설비 (TB_EQUIPMENT). 키는 해시만 저장한다.</summary>
+/// <summary>설비 (TB_EQUIPMENT). MES 에 직접 신호를 보내는 설비만 키가 있고, 키는 해시만 저장한다.</summary>
 public class Equipment
 {
     public required string Code { get; init; }      // PK, 대문자
     public required string Name { get; set; }
+    public string? LineCode { get; set; }           // 지금 속한 라인 (EP22). 그 전에 등록한 설비는 비어 있다
     public string KeyHash { get; private set; } = "";
     public string Stamp { get; private set; } = ""; // 바뀌면 이미 연결된 설비도 다시 인증해야 한다
     public bool IsActive { get; private set; } = true;
     public string? Fault { get; private set; }      // 고장 내용, 정상이면 null
     public DateTime? FaultSince { get; private set; }
+
+    public bool HasKey => KeyHash != "";            // 키가 없으면 MES 에 직접 연결할 수 없다
 
     public void ChangeKey(string hash)
     {
@@ -20,6 +23,8 @@ public class Equipment
     }
 
     public void Disable() => IsActive = false;
+
+    public void Enable() => IsActive = true;
 
     public void ReportFault(string detail, DateTime at) => (Fault, FaultSince) = (detail, at);
 

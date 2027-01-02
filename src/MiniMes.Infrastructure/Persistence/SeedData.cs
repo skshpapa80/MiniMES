@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MiniMes.Core.Calendar;
+using MiniMes.Core.Equipments;
 using MiniMes.Core.Items;
 using MiniMes.Core.Quality;
 using MiniMes.Core.Routes;
@@ -19,6 +20,9 @@ internal static class SeedData
                 ItemCode = "FG-100", ItemName = "센서 모듈",
                 ItemType = ItemType.Finished, RouteCode = "R-FG100",
             });
+
+        // 처음 쓰는 라인 (EP22) — 설비는 공장마다 다르므로 화면에서 등록한다
+        b.Entity<Line>().HasData(new Line { Code = "A", Name = "A 라인" });
 
         // 자주 쓰는 불량 코드 (EP13) — 관리자가 더 추가하거나 사용 중지할 수 있다
         b.Entity<DefectCode>().HasData(

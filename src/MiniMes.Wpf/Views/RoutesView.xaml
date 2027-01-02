@@ -41,8 +41,9 @@
                 <TextBox Text="{Binding OpCode}" MaxLength="20" AutomationProperties.AutomationId="OpCode" />
                 <TextBlock Text="공정명 *" Style="{StaticResource Label}" />
                 <TextBox Text="{Binding OpName}" MaxLength="100" AutomationProperties.AutomationId="OpName" />
-                <TextBlock Text="설비 코드" Style="{StaticResource Label}" />
-                <TextBox Text="{Binding Equipment}" MaxLength="30" AutomationProperties.AutomationId="Equipment" />
+                <TextBlock Text="설비" Style="{StaticResource Label}" />
+                <ComboBox ItemsSource="{Binding Equipments}" SelectedValue="{Binding Equipment}" SelectedValuePath="Code" DisplayMemberPath="Label"
+                          AutomationProperties.AutomationId="Equipment" />
                 <TextBlock Text="표준 시간 (1개당 초)" Style="{StaticResource Label}" />
                 <TextBox Text="{Binding StdSeconds, UpdateSourceTrigger=PropertyChanged}" MaxLength="7"
                          AutomationProperties.AutomationId="StdSeconds" />

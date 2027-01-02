@@ -17,6 +17,7 @@ public static class DependencyInjection
         services.AddSingleton<LabelIssuer>();
         services.AddSingleton<LoginViewModel>();
         services.AddTransient<ItemsViewModel>();
+        services.AddTransient<FacilitiesViewModel>();
         services.AddTransient<RoutesViewModel>();
         services.AddTransient<BomViewModel>();
         services.AddTransient<MaterialsViewModel>();
@@ -27,7 +28,7 @@ public static class DependencyInjection
         // 메뉴 순서. MainViewModel 이 로그인할 때마다 불러 화면을 새로 만든다.
         services.AddSingleton<Func<IReadOnlyList<PageViewModel>>>(sp => () =>
         [
-            sp.GetRequiredService<ItemsViewModel>(), sp.GetRequiredService<RoutesViewModel>(),
+            sp.GetRequiredService<ItemsViewModel>(), sp.GetRequiredService<FacilitiesViewModel>(), sp.GetRequiredService<RoutesViewModel>(),
             sp.GetRequiredService<BomViewModel>(), sp.GetRequiredService<MaterialsViewModel>(),
             sp.GetRequiredService<WorkOrdersViewModel>(), sp.GetRequiredService<LotsViewModel>(),
             sp.GetRequiredService<PopViewModel>(), sp.GetRequiredService<DashboardViewModel>(),

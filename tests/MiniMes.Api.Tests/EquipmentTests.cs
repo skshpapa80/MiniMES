@@ -80,7 +80,7 @@ public sealed class EquipmentTests : IAsyncLifetime
         _server = http.BaseAddress!;
         var password = Guid.NewGuid().ToString();
         await Run<UserService, User>(s => s.AddAsync("manager", "관리자", UserRole.Manager, password));
-        foreach (var code in new[] { Smt, Assy }) await Run<EquipmentService, Equipment>(s => s.AddAsync(code, code, _key));
+        foreach (var code in new[] { Smt, Assy }) await Run<FacilityService, EquipmentItem>(s => s.AddEquipmentAsync(code, code, "A", _key));
         _api = new MesApiClient(http);
         await _api.LoginAsync("manager", password);
     }
@@ -191,7 +191,7 @@ public sealed class EquipmentTests : IAsyncLifetime
     {
         var lot = await NewLotAsync();
         using var smt = Connect(Smt);
-        await UntilAsync(async () => (await InfoAsync(Smt)).Online);
+        await UntilAsync(async () => (await InfoAsync(Smt)).Online == true);
         var hold = _gate.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var report = smt.ReportAsync(M(EquipmentEventType.Start, lot));
         await Task.Delay(500);
@@ -206,7 +206,7 @@ public sealed class EquipmentTests : IAsyncLifetime
     {
         var lot = await NewLotAsync();
         using var smt = Connect(Smt);
-        await UntilAsync(async () => (await InfoAsync(Smt)).Online);
+        await UntilAsync(async () => (await InfoAsync(Smt)).Online == true);
         _gate.Failures = 2;
         Assert.Null(await smt.ReportAsync(M(EquipmentEventType.Start, lot)).WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.Equal(0, _gate.Failures);
@@ -235,7 +235,7 @@ public sealed class EquipmentTests : IAsyncLifetime
     [Fact]
     public async Task 고장과_해제가_현황판에_나타나고_연결도_보인다()
     {
-        Assert.False((await InfoAsync(Smt)).Online);
+        Assert.Equal(false, (await InfoAsync(Smt)).Online);
         using var smt = Connect(Smt);
         await smt.ReportAsync(M(EquipmentEventType.Fault, detail: "노즐 막힘"));
         var s = (await _api.GetBoardAsync()).Equipments.Single(x => x.Code == Smt);
@@ -244,7 +244,7 @@ public sealed class EquipmentTests : IAsyncLifetime
         Assert.NotEqual(EquipmentState.Down, (await _api.GetBoardAsync()).Equipments.Single(x => x.Code == Smt).State);
 
         smt.Dispose();
-        await UntilAsync(async () => !(await InfoAsync(Smt)).Online);
+        await UntilAsync(async () => (await InfoAsync(Smt)).Online == false);
     }
 
     // ------------------------------------------------------------ 인증: 라이브러리를 직접 써서 규칙을 어겨 본다
@@ -267,7 +267,7 @@ public sealed class EquipmentTests : IAsyncLifetime
         foreach (var (id, user, key) in new[] { (Smt, Smt, "wrong-key-wrong-key"), (Smt, Smt, ""), (Assy, Smt, _key), ("NONE", "NONE", _key) })
             Assert.Equal(MqttClientConnectResultCode.BadUserNameOrPassword, (await RawAsync(id, user, key)).Result);
 
-        await Run<EquipmentService, bool>(async s => { await s.DisableAsync(Assy); return true; });
+        await Run<FacilityService, EquipmentItem>(s => s.SetEquipmentActiveAsync(Assy, false));
         Assert.Equal(MqttClientConnectResultCode.BadUserNameOrPassword, (await RawAsync(Assy, Assy, _key)).Result);
     }
 
@@ -289,7 +289,7 @@ public sealed class EquipmentTests : IAsyncLifetime
     public async Task 연결한_뒤에_키를_바꾸면_보내던_설비도_막힌다()
     {
         var (mqtt, _) = await RawAsync(Smt, Smt, _key);
-        await Run<EquipmentService, bool>(async s => { await s.ChangeKeyAsync(Smt, Guid.NewGuid().ToString()); return true; });
+        await Run<FacilityService, bool>(async s => { await s.ChangeKeyAsync(Smt, Guid.NewGuid().ToString()); return true; });
         await Assert.ThrowsAnyAsync<Exception>(() => mqtt.PublishAsync(
             Raw(EquipmentMessage.TopicOf(Smt), JsonSerializer.Serialize(M(EquipmentEventType.Fault), MesJson.Options))));
         Assert.Empty((await _api.GetEquipmentAsync()).Events);
