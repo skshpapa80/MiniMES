@@ -33,6 +33,8 @@
 | #16 | 시즌 2 | MQTT 설비 연결 | [YouTube](https://youtu.be/kzNm5YsPRp4) | [글](https://skshpapa80.github.io/2026/12/26/csharp-mes-16/) |
 | #17 | 시즌 2 | SQL Server와 서비스 운영 | [YouTube](https://youtu.be/rAJ0Iw4NVQE) | [글](https://skshpapa80.github.io/2026/12/27/csharp-mes-17/) |
 | #18 | 시즌 2 | 일일 생산 보고서와 엑셀 출력 (시즌 2 완결) | [YouTube](https://youtu.be/_ATNIgY_6ow) | [글](https://skshpapa80.github.io/2026/12/29/csharp-mes-18/) |
+| #19 | 시즌 3 | BOM 관리와 예상 수량 | [YouTube](https://youtu.be/uSjvwejacuo) | [글](https://skshpapa80.github.io/2027/01/01/csharp-mes-19/) |
+| #20 | 시즌 3 | 원자재 입고일자와 QR 라벨 발행 | [YouTube](https://youtu.be/kQ1XvZnv6jI) | [글](https://skshpapa80.github.io/2027/01/02/csharp-mes-20/) |
 
 ## 주요 기능
 
