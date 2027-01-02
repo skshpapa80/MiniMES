@@ -114,7 +114,45 @@ Kestrel__Endpoints__Https__Certificate__Password
 - 설비는 API 주소의 `/mqtt` 로 연결합니다. 다른 PC 의 설비를 연결하려면 API 에 HTTPS 를 설정하고 `wss://서버이름:포트/mqtt` 를 씁니다.
 - 방화벽은 필요한 포트만, 회사 내부 네트워크에만 여세요. 인터넷에 직접 열지 마세요.
 
-## 6. 백업
+## 6. 휴대폰 카메라로 스캔하기
+
+웹 POP 의 "카메라로 스캔" 은 브라우저 규칙 때문에 **HTTPS 나 localhost 에서만** 동작합니다. 영상은 휴대폰 밖으로 나가지 않고, 읽은 글자만 서버로 보냅니다.
+
+### 시험할 때 — 안드로이드와 USB 케이블
+
+인증서와 방화벽을 바꾸지 않아도 됩니다. 휴대폰의 localhost 를 이 PC 로 이어 줍니다.
+
+1. 휴대폰의 개발자 옵션에서 USB 디버깅을 켜고 PC 에 연결합니다.
+2. PC 의 크롬에서 `chrome://inspect/#devices` 를 열고, 휴대폰에 뜨는 허용 창을 누릅니다.
+3. Port forwarding 에 `5090` → `localhost:5090` 을 넣고 Enable port forwarding 을 켭니다.
+4. 휴대폰 크롬에서 `http://localhost:5090/pop` 을 엽니다.
+
+시험이 끝나면 USB 디버깅을 끄세요.
+
+허용 창이 뜨지 않거나 연결이 자꾸 끊기면 개발자 옵션의 **기본 USB 구성**을 "충전만" 으로 바꿔 보세요.
+
+### 시험할 때 — USB 가 안 되면 Wi-Fi
+
+휴대폰과 PC 가 같은 Wi-Fi 에 있으면 케이블 없이도 됩니다. 구글의 [platform-tools](https://developer.android.com/tools/releases/platform-tools) 에 있는 `adb` 를 씁니다.
+
+1. 휴대폰의 개발자 옵션에서 무선 디버깅을 켜고, "페어링 코드로 기기 페어링" 을 누릅니다.
+2. PC 에서 아래 명령을 차례로 실행합니다. 첫 명령에서 휴대폰에 나온 코드를 입력합니다. 두 번째 포트는 무선 디버깅 화면에 따로 나오는 번호입니다.
+
+```powershell
+adb pair <휴대폰 주소>:<페어링 포트>
+adb connect <휴대폰 주소>:<연결 포트>
+adb reverse tcp:5090 tcp:5090
+```
+
+3. 휴대폰 크롬에서 `http://localhost:5090/pop` 을 엽니다. 연결이 끊기면 `connect` 와 `reverse` 를 다시 실행합니다.
+
+시험이 끝나면 무선 디버깅을 끄세요.
+
+### 현장에서 쓸 때
+
+5번의 HTTPS 를 설정하고, 휴대폰에서 `https://서버이름:5443/pop` 을 엽니다. 휴대폰이 믿는 인증서여야 합니다. 직접 만든 인증서는 경고가 나오는데, 작업자에게 경고를 무시하게 하지 말고 회사 인증서를 쓰세요.
+
+## 7. 백업
 
 ```bash
 dist\Api\MiniMes.Api.exe backup D:\backup\minimes-20261130.db

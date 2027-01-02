@@ -650,6 +650,186 @@ public sealed class WebTests : BunitContext
         return new ZXing.QrCode.QRCodeReader().decode(new ZXing.BinaryBitmap(new ZXing.Common.HybridBinarizer(image)))?.Text;
     }
 
+    // ------------------------------------------------------------ 휴대폰 카메라 스캔 (EP21)
+
+    private BunitJSModuleInterop Camera(string openResult = "")
+    {
+        var module = JSInterop.SetupModule("./scanner.js");
+        module.Setup<string>("open", _ => true).SetResult(openResult);
+        module.SetupVoid("close", _ => true).SetVoidResult();
+        return module;
+    }
+
+    /// <summary>브라우저의 scanner.js 가 QR 을 읽었을 때처럼 부른다.</summary>
+    private static Task<bool?> Shoot(IRenderedComponent<PopPage> pop, string text)
+    {
+        var camera = pop.FindComponent<QrCamera>();
+        return camera.InvokeAsync(() => camera.Instance.ScannedAsync(text));
+    }
+
+    private static string Value(IRenderedComponent<IComponent> page, string selector) => page.Find(selector).GetAttribute("value") ?? "";
+
+    [Fact]
+    public async Task 카메라로_제품과_원자재를_찍으면_알맞은_칸에_들어간다()
+    {
+        var js = Camera();
+        await _api.RegisterBomLineAsync("FG-100", 10, "RM-PCB", 1);
+        var (one, two) = (await _api.ReceiveMaterialAsync("RM-PCB", 30, null), await _api.ReceiveMaterialAsync("RM-PCB", 30, null));
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 50);
+        var pop = Render<PopPage>();
+        Assert.True(pop.Find("video").HasAttribute("hidden"));
+
+        Do(pop, "#camera", x => x.Click());
+        pop.WaitForAssertion(() => Assert.False(pop.Find("video").HasAttribute("hidden")));
+        Assert.False(await Shoot(pop, one.MaterialLotId));              // 어느 제품에 넣을지 아직 모른다
+        Assert.Contains("먼저 스캔", Text(pop, "#camera-message"));
+
+        Assert.True(await Shoot(pop, lot.LotId));
+        Assert.Equal(lot.LotId, Text(pop, "#lot"));
+        Assert.Empty(js.Invocations["close"]);                          // 원자재를 더 찍어야 하므로 켜 둔다
+
+        Assert.True(await Shoot(pop, one.MaterialLotId));
+        Assert.False(await Shoot(pop, one.MaterialLotId));
+        Assert.Contains("이미 넣은", Text(pop, "#camera-message"));
+        Assert.True(await Shoot(pop, two.MaterialLotId));
+        Assert.Equal($"{one.MaterialLotId} {two.MaterialLotId}", Value(pop, "#materials"));
+        Assert.Equal(lot.LotId, Text(pop, "#lot"));
+
+        Do(pop, "#track-in", x => x.Click());
+        Wait(pop, "#message", "투입:");
+        Assert.Single(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);   // 처음 한 번뿐. 휴대폰 키보드가 올라오지 않는다
+        Assert.Equal([one.MaterialLotId, two.MaterialLotId], (await _api.ScanAsync(lot.LotId)).Lot.Materials.Select(x => x.MaterialLotId).Order());
+        Assert.False(await Shoot(pop, one.MaterialLotId));
+        Assert.Contains("완료한 뒤에", Text(pop, "#camera-message"));
+    }
+
+    [Fact]
+    public async Task 같은_제품을_다시_찍어도_넣어_둔_원자재를_지우지_않는다()
+    {
+        Camera();
+        await _api.RegisterBomLineAsync("FG-100", 10, "RM-PCB", 1);
+        await _api.RegisterBomLineAsync("FG-100", 20, "RM-PCB", 1);
+        var pcb = await _api.ReceiveMaterialAsync("RM-PCB", 100, null);
+        var order = await StartedOrderAsync();
+        var (lot, other) = (await _api.CreateLotAsync(order.OrderNo, "A", 5), await _api.CreateLotAsync(order.OrderNo, "A", 5));
+        var pop = Render<PopPage>();
+        Do(pop, "#camera", x => x.Click());
+        await Shoot(pop, lot.LotId);
+        await Shoot(pop, pcb.MaterialLotId);
+        Do(pop, "#equipment", x => x.Change("SMT-01"));
+
+        Assert.True(await Shoot(pop, lot.LotId));
+        Assert.Equal((pcb.MaterialLotId, "SMT-01"), (Value(pop, "#materials"), Value(pop, "#equipment")));
+
+        // 다른 단말에서 다음 공정으로 넘어갔으면 옛 입력을 쓰지 않는다
+        await _api.TrackInAsync(lot.LotId, "SMT-02", [pcb.MaterialLotId]);
+        await _api.TrackOutAsync(lot.LotId, []);
+        await Shoot(pop, lot.LotId);
+        Assert.Equal(("", ""), (Value(pop, "#materials"), Value(pop, "#equipment")));
+
+        await Shoot(pop, pcb.MaterialLotId);
+        await Shoot(pop, other.LotId);   // 다른 Lot 이면 비운다
+        Assert.Equal("", Value(pop, "#materials"));
+    }
+
+    [Fact]
+    public async Task 다른_QR이_잡혀도_지금_Lot은_그대로_둔다()
+    {
+        Camera();
+        await _api.RegisterBomLineAsync("FG-100", 10, "RM-PCB", 1);
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 5);
+        var pop = Render<PopPage>();
+        Do(pop, "#camera", x => x.Click());
+        await Shoot(pop, lot.LotId);
+        var before = _network.Requests;
+
+        Assert.False(await Shoot(pop, "https://example.com/<b>"));
+        Assert.Contains("라벨이 아닙니다", Text(pop, "#camera-message"));
+        Assert.Equal(lot.LotId, Text(pop, "#lot"));
+        Assert.Equal(before, _network.Requests);   // 서버에도 보내지 않는다
+    }
+
+    [Fact]
+    public async Task 원자재가_필요_없으면_제품을_찍고_카메라를_끈다()
+    {
+        var js = Camera();
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 5);
+        var pop = Render<PopPage>();
+        Do(pop, "#camera", x => x.Click());
+
+        Assert.False(await Shoot(pop, "L270101-A-9999"));              // 없는 Lot 이면 다시 찍게 켜 둔다
+        Assert.Empty(js.Invocations["close"]);
+        Assert.Equal("-", Text(pop, "#lot"));
+
+        Assert.True(await Shoot(pop, lot.LotId));
+        Assert.Single(js.Invocations["close"]);
+        pop.WaitForAssertion(() => Assert.True(pop.Find("video").HasAttribute("hidden")));
+        Assert.Contains(lot.LotId, Text(pop, "#message"));
+    }
+
+    [Fact]
+    public async Task 처리하는_동안_찍은_것은_나중에_다시_읽게_한다()
+    {
+        Camera();
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 5);
+        var pop = Render<PopPage>();
+        Do(pop, "#camera", x => x.Click());
+        var gate = new TaskCompletionSource();
+        _network.Before = _ => gate.Task;
+
+        var first = Shoot(pop, lot.LotId);
+        Assert.Null(await Shoot(pop, lot.LotId));
+        gate.SetResult();
+        Assert.True(await first);
+    }
+
+    [Fact]
+    public async Task 스캐너로_찍은_원자재도_원자재_칸으로_간다()
+    {
+        await _api.RegisterBomLineAsync("FG-100", 10, "RM-PCB", 1);
+        var pcb = await _api.ReceiveMaterialAsync("RM-PCB", 30, null);
+        var order = await StartedOrderAsync();
+        var lot = await _api.CreateLotAsync(order.OrderNo, "A", 5);
+        var pop = Render<PopPage>();
+        foreach (var code in new[] { lot.LotId, pcb.MaterialLotId.ToLowerInvariant() })
+        {
+            Do(pop, "#barcode", x => x.Change(code));
+            Do(pop, "form", x => x.Submit());
+            Wait(pop, "#message", code.ToUpperInvariant());
+        }
+        Assert.Equal(pcb.MaterialLotId, Value(pop, "#materials"));
+        Assert.Equal("", Value(pop, "#barcode"));
+    }
+
+    [Theory]
+    [InlineData("InsecureContext", "HTTPS")]
+    [InlineData("NotAllowedError", "허용하세요")]
+    [InlineData("NotFoundError", "찾지 못했습니다")]
+    public void 카메라를_켤_수_없으면_이유를_알려_준다(string error, string expected)
+    {
+        Camera(error);
+        var pop = Render<PopPage>();
+        Do(pop, "#camera", x => x.Click());
+        Wait(pop, "#camera-error", expected);
+        Assert.True(pop.Find("video").HasAttribute("hidden"));
+        Assert.Contains("카메라로 스캔", Text(pop, "#camera"));
+    }
+
+    [Fact]
+    public async Task 화면을_떠나면_카메라를_끈다()
+    {
+        var js = Camera();
+        var pop = Render<PopPage>();
+        Do(pop, "#camera", x => x.Click());
+        Assert.Empty(js.Invocations["close"]);
+        await DisposeComponentsAsync();
+        Assert.Single(js.Invocations["close"]);
+    }
+
     // ------------------------------------------------------------ 품목 · BOM 관리와 예상 수량 (EP19)
 
     private IRenderedComponent<BomPage> OpenBom()

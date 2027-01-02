@@ -1,0 +1,79 @@
+@* 카메라로 QR 을 읽어 글자를 화면에 넘긴다. (EP21) *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="camera">
+    <button id="camera" type="button" @onclick="() => IsOpen ? CloseAsync() : OpenAsync()">@(IsOpen ? "카메라 끄기" : "📷 카메라로 스캔")</button>
+    <video @ref="_video" hidden="@(!IsOpen)" muted playsinline></video>
+    @if (IsOpen)
+    {
+        @ChildContent
+    }
+    @if (_error != "")
+    {
+        <p id="camera-error" class="message error" role="alert">@_error</p>
+    }
+</div>
+
+@code {
+    /// <summary>읽은 글자를 처리한다. 받았으면 true, 쓸 수 없는 라벨이면 false, 바빠서 나중에 다시 읽어야 하면 null.</summary>
+    [Parameter, EditorRequired] public required Func<string, Task<bool?>> OnScan { get; set; }
+
+    /// <summary>카메라가 켜져 있는 동안 영상 아래에 보여 줄 내용</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    public bool IsOpen { get; private set; }
+
+    private ElementReference _video;
+    private IJSObjectReference? _scanner;
+    private DotNetObjectReference<QrCamera>? _self;
+    private string _error = "";
+
+    private async Task OpenAsync()
+    {
+        (IsOpen, _error) = (true, "");
+        _scanner ??= await JS.InvokeAsync<IJSObjectReference>("import", "./scanner.js");
+        _self ??= DotNetObjectReference.Create(this);
+        var error = await _scanner.InvokeAsync<string>("open", Timeout.InfiniteTimeSpan, _video, _self);   // 허용을 누를 때까지 기다린다
+        if (error is "" or "Closed") return;
+        (IsOpen, _error) = (false, Explain(error));
+    }
+
+    public async Task CloseAsync()
+    {
+        IsOpen = false;
+        if (_scanner != null) await _scanner.InvokeVoidAsync("close");
+    }
+
+    [JSInvokable] public Task<bool?> ScannedAsync(string text) => OnScan(text);
+
+    [JSInvokable]
+    public void EndedAsync()
+    {
+        (IsOpen, _error) = (false, "카메라가 꺼졌습니다. 다시 켜 주세요.");
+        StateHasChanged();
+    }
+
+    private static string Explain(string error) => error switch
+    {
+        "InsecureContext" => "카메라는 HTTPS 나 localhost 에서만 쓸 수 있습니다.",
+        "NotAllowedError" => "카메라 사용이 막혀 있습니다. 브라우저의 사이트 설정에서 카메라를 허용하세요.",
+        "NotFoundError" => "카메라를 찾지 못했습니다.",
+        "NotReadableError" => "카메라를 열지 못했습니다. 다른 앱이 쓰고 있는지 확인하세요.",
+        _ => $"카메라를 켜지 못했습니다. ({error})",
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_scanner != null)
+            {
+                await _scanner.InvokeVoidAsync("close");   // 다른 메뉴로 가면 카메라를 끈다
+                await _scanner.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException) { }   // 브라우저를 닫았으면 카메라도 이미 꺼졌다
+        _self?.Dispose();
+    }
+}

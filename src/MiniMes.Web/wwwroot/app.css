@@ -41,6 +41,9 @@ tr.selected td { background: #e0f2fe; }
 .muted, small { color: #64748b; }
 .scan { display: flex; gap: 10px; margin-bottom: 16px; }
 .scan input { flex: 1; min-width: 0; font-size: 22px; }
+.camera { margin-bottom: 16px; }
+.camera video { display: block; width: 100%; max-width: 420px; aspect-ratio: 1; margin-top: 12px; object-fit: cover; background: #0f172a; border-radius: 12px; }   /* 보이는 정사각형만 읽는다 */
+.camera video[hidden] { display: none; }
 .lot { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 0; padding: 18px 24px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; }
 .lot dt { color: #64748b; }
 .lot dd { margin: 4px 0 0; font-size: 20px; font-weight: 700; }

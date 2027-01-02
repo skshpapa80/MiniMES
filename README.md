@@ -41,7 +41,7 @@
 - **기준정보** — 품목(원자재/반제품/완제품), 공정 루트와 표준 시간
 - **작업지시** — 상태 전이(생성 → 확정 → 진행 → 완료 → 마감), 실적 등록, 동시 수정 감지
 - **Lot 추적** — 규칙 기반 Lot 번호, 공정 투입(Track-in)·완료(Track-out), 이력
-- **POP** — 바코드 스캔으로 투입·완료
+- **POP** — 바코드 스캔으로 투입·완료. 웹 POP 에서는 스캐너 대신 휴대폰 카메라로 QR 라벨을 읽을 수 있고, 제품 Lot 과 원자재 Lot 을 번호로 구분해 알맞은 칸에 넣음 (HTTPS 나 localhost 필요)
 - **대시보드** — 작업지시 현황과 OEE(가동률 × 성능 × 품질)
 - **실시간 현황판** — 저장되는 순간 SignalR 로 알려 현장 TV 화면(`/board`), 웹·WPF 대시보드가 스스로 갱신. 끊어지면 표시하고 자동 재연결
 - **설비 연결** — 설비가 MQTT(웹과 같은 포트의 `/mqtt`)로 투입·완료·고장을 직접 전송. 설비별 키, 저장 후 수신 확인, 중복 제거, 거절 기록, 연결 상태 (OPC UA 는 구현하지 않음)
@@ -77,11 +77,11 @@ MiniMes.slnx
 │  ├─ MiniMes.Simulator            설비 시뮬레이터 (MQTT 로 신호를 보내는 콘솔 프로그램)
 │  └─ Shared                       Api 와 Web 이 함께 쓰는 코드 (HTTPS 강제, Windows 서비스와 로그)
 ├─ tests/
-│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태·고장 시간·상태 규칙 단위 테스트 61개
+│  ├─ MiniMes.Core.Tests           도메인·OEE·근무 달력·원자재·불량·설비 상태·고장 시간·상태 규칙·Lot 번호 구분 단위 테스트 74개
 │  ├─ MiniMes.Infrastructure.Tests SQLite 와 SQL Server(LocalDB) 테스트 18개
 │  ├─ MiniMes.Wpf.Tests            ViewModel·라벨 테스트 88개 (API 서버를 메모리에 띄워 HTTP 로 연결)
 │  ├─ MiniMes.Api.Tests            API·권한·감사 로그·원자재·라벨·품질·근무 달력·실시간 알림·설비 연결·DB 준비·백업·보고서 테스트 93개
-│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 47개 (bUnit)
+│  └─ MiniMes.Web.Tests            Blazor 화면 테스트 57개 (bUnit)
 └─ deploy/                         배포 스크립트와 안내
 ```
 
@@ -92,6 +92,7 @@ MiniMes.slnx
 | `WorkOrders/WorkOrder.cs` | 작업지시, 상태 전이 | TB_WORK_ORDER |
 | `Lots/Lot.cs` | Lot, Track-in/out, Lot 이력 | TB_LOT_HISTORY |
 | `Lots/LotIdGenerator.cs` | 규칙 기반 Lot 번호 `L261128-A-0001` | |
+| `Lots/LotCode.cs` | 스캔한 번호가 제품 Lot 인지 원자재 Lot 인지 구분 | |
 | `Users/User.cs` | 사용자, 권한, 로그인 실패 잠금 | TB_USER |
 | `Audit/AuditLog.cs`, `AuditTrail.cs` | 감사 로그, 변경과 함께 기록하기 | TB_AUDIT_LOG |
 | `Materials/Material.cs` | BOM, 원자재 Lot과 잔량, 투입 원자재, 필요량 나누기 `MaterialAllocator` | TB_BOM, TB_MATERIAL_LOT, TB_LOT_MATERIAL |
@@ -143,6 +144,7 @@ dotnet run --project src/MiniMes.Web
 | 웹 화면 | http://localhost:5090 | |
 
 HTTP 는 이 PC 에서만 접속할 수 있습니다. 다른 PC 에서 쓰려면 HTTPS 를 설정하세요 — [deploy/README.md](deploy/README.md).
+휴대폰 카메라로 시험하는 방법도 같은 문서의 [6. 휴대폰 카메라로 스캔하기](deploy/README.md#6-휴대폰-카메라로-스캔하기) 에 있습니다.
 
 DB 는 서버가 `%LocalAppData%\MiniMes\minimes.db` 에 자동으로 만듭니다. 환경 변수 `MINIMES_DB` 로 다른 파일을 지정할 수 있습니다.
 
@@ -193,6 +195,10 @@ dotnet run --project src/MiniMes.Simulator
 
 `<Lot 번호> <수량>` 을 입력하면 Lot 이 세 공정을 지나갑니다. `fault <설비> <내용>` 은 고장, `clear <설비>` 는 고장 해제입니다.
 BOM 에 원자재가 등록된 공정은 원자재 Lot 이 필요하므로 시뮬레이터의 투입이 거절됩니다.
+
+## 함께 들어 있는 외부 코드
+
+- [jsQR](https://github.com/cozmo/jsQR) 1.4.0 (Apache-2.0) — 카메라 영상에서 QR 을 읽습니다. `src/MiniMes.Web/wwwroot/lib/jsqr` 에 라이선스와 함께 있습니다.
 
 ## 배포
 
